@@ -1,4 +1,4 @@
-# Bevy Organizer — Android (rebuild)
+# Bevy 3.0 — Android
 
 A native **Kotlin + Jetpack Compose** rebuild of the Bevy organizer app, using
 **Material 3 Expressive**. It talks to the same Bevy REST backend as the legacy
@@ -10,14 +10,15 @@ endpoint map) and adds the features the old app lacked.
 | Area | Screen | Backend |
 |------|--------|---------|
 | Sign in | Community discovery → Google SSO (Custom Tab) or password | `client/discovery`, `auth_token/` |
-| Events | Check-in events for the chapter | `event/?checkin=True` |
-| Attendees + check-in | List, search, QR scan (CameraX + ML Kit), bulk check-in | `attendee/`, `PUT attendee/checkin/` |
-| **Team** (new) | Chapter team list with roles | `chapter/{id}/team/` |
-| **Add to Check-in role** (new) | Assign a member the Check-in Staff role | `POST chapter/{id}/team/` (`role: 3`) |
-| **Statistics** (new) | Members, event activity, ticket & status breakdown | `chapter/{id}/`, `event/` `status_counter` |
+| Events | Check-in events with live check-in progress; chapter logo in the top bar | `event/?checkin=True`, `chapter/{id}/` |
+| Attendees + check-in | Search, collapsing header, pull to refresh, tap or QR check-in (CameraX + ML Kit), undo | `attendee/`, `PUT attendee/checkin/` |
+| Add attendee | Walk-in registration, optional immediate check-in | `POST attendee/?event=&chapter=` |
+| **Team** (new) | Chapter team list with roles; change role / remove | `chapter/{id}/team/` |
+| **Add team member** (new) | Community member search, assign a role (e.g. Check-in Staff) | Algolia user index, `POST chapter/{id}/team/` |
+| **Statistics** (new) | Chapter KPIs, event pipeline, active months, past-events attendance | `chapter/{id}/`, `event/` `status_counter`, `event/?status=Completed` |
 
 Screens and actions are gated on `chapter/{id}/my-permission/` (e.g.
-`attendee.checkin`, `chapterteam.add/change/delete`).
+`attendee.checkin`, `attendee.add`, `chapterteam.add/change/delete`).
 
 ## Architecture
 
