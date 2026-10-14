@@ -1,0 +1,310 @@
+package not.really.bevy2.data
+
+import not.really.bevy2.BuildConfig
+import not.really.bevy2.data.model.AddAttendeesRequest
+import not.really.bevy2.data.model.AlgoliaQuery
+import not.really.bevy2.data.model.Attendee
+import not.really.bevy2.data.model.AuthTokenRequest
+import not.really.bevy2.data.model.Chapter
+import not.really.bevy2.data.model.CheckinEntry
+import not.really.bevy2.data.model.CheckinRequest
+import not.really.bevy2.data.model.CreateTeamMemberRequest
+import not.really.bevy2.data.model.Discovery
+import not.really.bevy2.data.model.Event
+import not.really.bevy2.data.model.MemberHit
+import not.really.bevy2.data.model.NewAttendee
+import not.really.bevy2.data.model.Role
+import not.really.bevy2.data.model.TeamMember
+import not.really.bevy2.data.model.UpdateRoleRequest
+import not.really.bevy2.data.model.UserMe
+import not.really.bevy2.data.net.AlgoliaApi
+import not.really.bevy2.data.net.AlgoliaKeys
+import not.really.bevy2.data.net.ApiFactory
+import not.really.bevy2.data.net.BevyApi
+import not.really.bevy2.data.net.DiscoveryApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import retrofit2.HttpException
+import java.net.URLEncoder
+
+/**
+ * Single entry point for data. Owns the current [Session] and lazily rebuilds
+ * the tenant [BevyApi] whenever the session (token / api_root) changes.
+ */
+class BevyRepository(private val store: SessionStore) {
+
+    @Volatile private var current: Session? = null
+    @Volatile private var api: BevyApi? = null
+
+    private val _authState = MutableStateFlow<Session?>(null)
+    /** Emits the current session (null = logged out). Drives top-level routing. */
+    val authState = _authState.asStateFlow()
+
+    private val _activeChapter = MutableStateFlow<ChapterContext?>(null)
+    val activeChapter = _activeChapter.asStateFlow()
+
+    private val _chapterInfo = MutableStateFlow<Chapter?>(null)
+    /** Last loaded details of the active chapter (logo, banner, location …), shared by screens. */
+    val chapterInfo = _chapterInfo.asStateFlow()
+
+    data class ChapterContext(val id: Long, val title: String)
+
+    /** Member-search settings; fetched lazily, reset when the session or chapter changes. */
+    private data class MemberSearchConfig(val appId: String, val key: String, val index: String)
+    @Volatile private var memberSearch: MemberSearchConfig? = null
+    @Volatile private var algolia: Pair<String, AlgoliaApi>? = null
+
+    private val discoveryApi: DiscoveryApi =
+        ApiFactory.discoveryApi(BuildConfig.DISCOVERY_BASE_URL)
+
+    /** Call once on app start with the persisted session (may be null). */
+    fun bind(session: Session?) {
+        current = session
+        memberSearch = null
+        _chapterInfo.value = null
+        api = session?.let { s -> ApiFactory.bevyApi(s.apiRoot) { current?.token } }
+        _activeChapter.value = session
+            ?.takeIf { it.chapterId > 0 }
+            ?.let { ChapterContext(it.chapterId, it.chapterTitle) }
+        _authState.value = session
+    }
+
+    private fun requireApi(): BevyApi =
+        api ?: error("Not authenticated")
+
+    fun requireChapterId(): Long =
+        _activeChapter.value?.id ?: error("No chapter selected")
+
+    // ---- Auth / discovery ----
+
+    suspend fun discover(domain: String): Result<Discovery> = runCatching {
+        discoveryApi.discover(normalizeDomain(domain))
+    }
+
+    /** Password login against {api_root}auth_token/. */
+    suspend fun loginWithPassword(
+        discovery: Discovery,
+        communityUrl: String,
+        username: String,
+        password: String,
+    ): Result<Session> = runCatching {
+        val tenantApi = ApiFactory.bevyApi(discovery.apiRoot) { null }
+        val token = tenantApi.authToken(AuthTokenRequest(username, password)).token
+            ?: error("No token returned")
+        completeLogin(discovery, communityUrl, token)
+    }
+
+    /** SSO / dev path: a token obtained out-of-band (deep link or paste). */
+    suspend fun loginWithToken(
+        discovery: Discovery,
+        communityUrl: String,
+        token: String,
+    ): Result<Session> = runCatching {
+        completeLogin(discovery, communityUrl, token)
+    }
+
+    private suspend fun completeLogin(
+        discovery: Discovery,
+        communityUrl: String,
+        token: String,
+    ): Session {
+        // Build a temporary api with the fresh token to resolve the user's chapter.
+        val tempToken = token
+        val tempApi = ApiFactory.bevyApi(discovery.apiRoot) { tempToken }
+        val me = tempApi.me()
+        val membership = me.chapterTeams.firstOrNull()
+            ?: error("This account is not on any chapter team")
+        val session = Session(
+            token = token,
+            apiRoot = discovery.apiRoot,
+            communityUrl = communityUrl,
+            chapterId = membership.chapter.id,
+            chapterTitle = membership.chapter.title,
+        )
+        store.save(session)
+        bind(session)
+        return session
+    }
+
+    suspend fun selectChapter(id: Long, title: String) {
+        store.updateChapter(id, title)
+        _activeChapter.value = ChapterContext(id, title)
+        current = current?.copy(chapterId = id, chapterTitle = title)
+        memberSearch = null
+        _chapterInfo.value = null
+    }
+
+    suspend fun logout() {
+        store.clear()
+        bind(null)
+    }
+
+    // ---- Reads ----
+
+    suspend fun me(): Result<UserMe> = runCatching { requireApi().me() }
+
+    suspend fun myPermissions(): Result<Map<String, List<String>>> =
+        runCatching { requireApi().myPermissions(requireChapterId()) }
+
+    suspend fun chapter(): Result<Chapter> =
+        runCatching { requireApi().chapter(requireChapterId()) }
+            .onSuccess { _chapterInfo.value = it }
+
+    suspend fun roles(): Result<List<Role>> =
+        runCatching { requireApi().roles().results }
+
+    suspend fun events(checkinOnly: Boolean): Result<List<Event>> = runCatching {
+        requireApi().events(
+            chapterId = requireChapterId(),
+            checkin = if (checkinOnly) "True" else null,
+        ).results
+    }
+
+    suspend fun attendees(eventId: Long): Result<List<Attendee>> = runCatching {
+        requireApi().attendees(eventId = eventId, chapterId = requireChapterId()).results
+    }
+
+    suspend fun team(): Result<List<TeamMember>> =
+        runCatching { requireApi().team(requireChapterId()).results }
+
+    /** Event status breakdown (Draft/Published/Live/Completed/Canceled …). */
+    suspend fun eventStatusCounter(): Result<Map<String, Int>> = runCatching {
+        requireApi().events(chapterId = requireChapterId(), pageSize = 1).statusCounter ?: emptyMap()
+    }
+
+    /**
+     * Most recent past events with their attendance counts. "Past" is the
+     * Completed lifecycle status — the API ignores date-range filters.
+     */
+    suspend fun pastEvents(limit: Int = 25): Result<List<Event>> = runCatching {
+        requireApi().events(
+            chapterId = requireChapterId(),
+            status = "Completed",
+            orderBy = "-start_date",
+            pageSize = limit,
+        ).results
+    }
+
+    /**
+     * Searches community members by name / company / title (the dashboard's
+     * Algolia user index). The secured key comes from chapter/<id>/team/; it
+     * expires (~1 year), so a 403 refreshes it once.
+     */
+    suspend fun searchMembers(query: String, limit: Int = 8): Result<List<MemberHit>> = runCatching {
+        val params = "query=${URLEncoder.encode(query, "UTF-8")}&hitsPerPage=$limit"
+        suspend fun run(cfg: MemberSearchConfig) =
+            algoliaFor(cfg.appId).query(cfg.index, cfg.appId, cfg.key, communitySite()?.let { "$it/" }, AlgoliaQuery(params)).hits
+        val cfg = memberSearchConfig()
+        try {
+            run(cfg)
+        } catch (e: HttpException) {
+            if (e.code() != 403) throw IllegalStateException("Member search failed (HTTP ${e.code()})", e)
+            // Expired / rotated key: fetch a fresh one and retry once.
+            memberSearch = null
+            try {
+                run(memberSearchConfig())
+            } catch (e2: HttpException) {
+                throw IllegalStateException("Member search was refused (HTTP ${e2.code()})", e2)
+            }
+        }
+    }
+
+    private suspend fun memberSearchConfig(): MemberSearchConfig {
+        memberSearch?.let { return it }
+        val api = requireApi()
+        val key = runCatching { api.team(requireChapterId(), pageSize = 1).algoliaKey }
+            .getOrElse { throw IllegalStateException("Couldn't get the member search key (${it.httpCode()})", it) }
+            ?: error("Member search isn't available for this account")
+        // config/algolia/ only accepts browser sessions (403 with token auth), so it's optional.
+        val config = runCatching { api.algoliaConfig() }.getOrNull()
+        val appId = config?.applicationId ?: appIdFromCommunitySite() ?: AlgoliaKeys.DEFAULT_APP_ID
+        val index = AlgoliaKeys.restrictedIndex(key)
+            ?: config?.let { "${it.indexPrefix}_internal_accounts_user_index_${it.indexSuffix}" }
+            ?: error("Couldn't work out the member search index")
+        return MemberSearchConfig(appId, key, index).also { memberSearch = it }
+    }
+
+    /** Reads the Algolia app id from the community homepage (public HTML). */
+    private suspend fun appIdFromCommunitySite(): String? = withContext(Dispatchers.IO) {
+        val site = communitySite() ?: return@withContext null
+        runCatching {
+            ApiFactory.plainClient.newCall(Request.Builder().url("$site/").build()).execute().use { resp ->
+                resp.body?.string()?.let(AlgoliaKeys::appIdFromHtml)
+            }
+        }.getOrNull()
+    }
+
+    /** "https://gdg.community.dev" from api_root "https://gdg.community.dev/api/". */
+    private fun communitySite(): String? =
+        current?.apiRoot?.substringBefore("/api")?.takeIf { it.startsWith("http") }
+
+    private fun Throwable.httpCode(): String = (this as? HttpException)?.let { "HTTP ${it.code()}" } ?: (message ?: "error")
+
+    private fun algoliaFor(appId: String): AlgoliaApi =
+        algolia?.takeIf { it.first == appId }?.second
+            ?: ApiFactory.algoliaApi(appId).also { algolia = appId to it }
+
+    // ---- Writes ----
+
+    /** Adds a walk-in attendee to the event (POST attendee/?event=&chapter=). */
+    suspend fun addAttendee(eventId: Long, attendee: NewAttendee): Result<Unit> = runCatching {
+        val resp = requireApi().addAttendees(
+            eventId = eventId,
+            chapterId = requireChapterId(),
+            body = AddAttendeesRequest(attendees = listOf(attendee), event = eventId),
+        )
+        resp.body()?.close()
+        if (!resp.isSuccessful) {
+            val detail = resp.errorBody()?.string()?.take(300)?.takeIf { it.isNotBlank() }
+            error("Unable to save attendee (${resp.code()})" + (detail?.let { ": $it" } ?: ""))
+        }
+    }
+
+    /**
+     * Bulk check-in / check-out: PUT attendee/checkin/ with
+     * {event, attendees: [{id, is_checked_in}]}; `checkedIn = false` undoes a check-in.
+     */
+    suspend fun setCheckedIn(eventId: Long, attendeeIds: List<Long>, checkedIn: Boolean): Result<Unit> = runCatching {
+        val body = CheckinRequest(eventId, attendeeIds.map { CheckinEntry(id = it, isCheckedIn = checkedIn) })
+        val resp = requireApi().checkin(body)
+        if (!resp.isSuccessful) {
+            val detail = resp.errorBody()?.string()?.take(200)?.takeIf { it.isNotBlank() }
+            val action = if (checkedIn) "Check-in" else "Undoing check-in"
+            error("$action failed (${resp.code()})" + (detail?.let { ": $it" } ?: ""))
+        }
+    }
+
+    /** Add a chapter team member in a given role (3 = Check-in Staff). */
+    suspend fun addTeamMember(userId: Long, roleId: Int, title: String): Result<TeamMember> =
+        runCatching {
+            val chapterId = requireChapterId()
+            requireApi().addTeamMember(
+                chapterId,
+                CreateTeamMemberRequest(user = userId, chapter = chapterId, title = title, role = roleId, visible = true),
+            )
+        }
+
+    suspend fun changeTeamMemberRole(memberId: Long, roleId: Int): Result<TeamMember> =
+        runCatching { requireApi().updateTeamMemberRole(requireChapterId(), memberId, UpdateRoleRequest(roleId)) }
+
+    suspend fun removeTeamMember(memberId: Long): Result<Unit> = runCatching {
+        val resp = requireApi().removeTeamMember(requireChapterId(), memberId)
+        if (!resp.isSuccessful) error("Remove failed (${resp.code()})")
+    }
+
+    private fun normalizeDomain(input: String): String =
+        input.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore('/')
+}
+
+/** Role ids confirmed from chapter_role/. */
+object Roles {
+    const val ORGANIZER = 1
+    const val TEAM_MEMBER = 2
+    const val CHECK_IN_STAFF = 3
+}

@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Reverse-engineering workspace: keep only the small sample API responses.
+# Bevy's original APKs, the decompiled/disassembled app and the Python venv
+# stay local (proprietary third-party code, ~220 MB).
+re/*
+!re/out/
+re/out/*
+!re/out/api_root.json
+!re/out/event_sample.json

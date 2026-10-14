@@ -1,0 +1,72 @@
+package not.really.bevy2.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/**
+ * Persists the authenticated session. Mirrors what the legacy app kept in
+ * expo-secure-store + BEVY_PREFERENCES: the token, the resolved tenant
+ * api_root, and the currently selected chapter.
+ *
+ * NOTE: DataStore is not hardware-backed. For production, wrap the token with
+ * androidx.security EncryptedSharedPreferences / Keystore (the legacy app used
+ * the iOS/Android secure enclave via SecureStore).
+ */
+private val Context.dataStore by preferencesDataStore(name = "bevy_session")
+
+data class Session(
+    val token: String,
+    val apiRoot: String,
+    val communityUrl: String,
+    val chapterId: Long,
+    val chapterTitle: String,
+)
+
+class SessionStore(private val context: Context) {
+
+    private object Keys {
+        val TOKEN = stringPreferencesKey("token")
+        val API_ROOT = stringPreferencesKey("api_root")
+        val COMMUNITY_URL = stringPreferencesKey("community_url")
+        val CHAPTER_ID = longPreferencesKey("chapter_id")
+        val CHAPTER_TITLE = stringPreferencesKey("chapter_title")
+    }
+
+    val session: Flow<Session?> = context.dataStore.data.map { p ->
+        val token = p[Keys.TOKEN] ?: return@map null
+        val apiRoot = p[Keys.API_ROOT] ?: return@map null
+        Session(
+            token = token,
+            apiRoot = apiRoot,
+            communityUrl = p[Keys.COMMUNITY_URL].orEmpty(),
+            chapterId = p[Keys.CHAPTER_ID] ?: -1L,
+            chapterTitle = p[Keys.CHAPTER_TITLE].orEmpty(),
+        )
+    }
+
+    suspend fun save(session: Session) {
+        context.dataStore.edit { p ->
+            p[Keys.TOKEN] = session.token
+            p[Keys.API_ROOT] = session.apiRoot
+            p[Keys.COMMUNITY_URL] = session.communityUrl
+            p[Keys.CHAPTER_ID] = session.chapterId
+            p[Keys.CHAPTER_TITLE] = session.chapterTitle
+        }
+    }
+
+    suspend fun updateChapter(chapterId: Long, chapterTitle: String) {
+        context.dataStore.edit { p ->
+            p[Keys.CHAPTER_ID] = chapterId
+            p[Keys.CHAPTER_TITLE] = chapterTitle
+        }
+    }
+
+    suspend fun clear() {
+        context.dataStore.edit { it.clear() }
+    }
+}

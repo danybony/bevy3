@@ -1,0 +1,131 @@
+package not.really.bevy2.ui.team
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import not.really.bevy2.data.BevyRepository
+import not.really.bevy2.data.model.MemberHit
+import not.really.bevy2.data.model.Role
+import not.really.bevy2.data.model.TeamMember
+import not.really.bevy2.ui.common.toUserMessage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class TeamUiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val members: List<TeamMember> = emptyList(),
+    val roles: List<Role> = emptyList(),
+    val canAdd: Boolean = false,
+    val canChange: Boolean = false,
+    val canDelete: Boolean = false,
+    val working: Boolean = false,
+    val message: String? = null,
+    val memberSearch: MemberSearchState = MemberSearchState(),
+)
+
+/** Name search in the add-member dialog. */
+data class MemberSearchState(
+    val query: String = "",
+    val results: List<MemberHit> = emptyList(),
+    val searching: Boolean = false,
+    val error: String? = null,
+    /** Picked member; their id fills the user-id field. */
+    val selected: MemberHit? = null,
+)
+
+class TeamViewModel(private val repo: BevyRepository) : ViewModel() {
+
+    private val _state = MutableStateFlow(TeamUiState())
+    val state = _state.asStateFlow()
+
+    init { load() }
+
+    fun load() {
+        _state.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            val perms = repo.myPermissions().getOrDefault(emptyMap())
+            val teamPerms = perms["chapterteam"].orEmpty().toSet()
+            val roles = repo.roles().getOrDefault(emptyList())
+            repo.team()
+                .onSuccess { members ->
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            members = members.sortedBy { m -> m.role.id },
+                            roles = roles,
+                            canAdd = "add" in teamPerms,
+                            canChange = "change" in teamPerms,
+                            canDelete = "delete" in teamPerms,
+                        )
+                    }
+                }
+                .onFailure { e -> _state.update { it.copy(loading = false, error = e.toUserMessage()) } }
+        }
+    }
+
+    private var searchJob: Job? = null
+
+    fun onMemberQuery(query: String) {
+        searchJob?.cancel()
+        updateSearch { it.copy(query = query, selected = null, error = null) }
+        val q = query.trim()
+        if (q.length < 2) {
+            updateSearch { it.copy(results = emptyList(), searching = false) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(300) // debounce typing
+            updateSearch { it.copy(searching = true) }
+            val result = repo.searchMembers(q)
+            ensureActive() // runCatching swallows cancellation; drop stale results
+            result
+                .onSuccess { hits -> updateSearch { it.copy(results = hits, searching = false) } }
+                .onFailure { e -> updateSearch { it.copy(results = emptyList(), searching = false, error = e.toUserMessage()) } }
+        }
+    }
+
+    fun pickMember(hit: MemberHit) {
+        searchJob?.cancel()
+        updateSearch { MemberSearchState(query = hit.displayName, selected = hit) }
+    }
+
+    fun resetMemberSearch() {
+        searchJob?.cancel()
+        updateSearch { MemberSearchState() }
+    }
+
+    private fun updateSearch(block: (MemberSearchState) -> MemberSearchState) =
+        _state.update { it.copy(memberSearch = block(it.memberSearch)) }
+
+    fun addMember(userId: Long, title: String, roleId: Int) = mutate {
+        repo.addTeamMember(userId, roleId, title.ifBlank { "Team member" })
+            .map { "Added to team" }
+    }
+
+    fun changeRole(member: TeamMember, roleId: Int) = mutate {
+        repo.changeTeamMemberRole(member.id, roleId).map { "Role updated" }
+    }
+
+    fun remove(member: TeamMember) = mutate {
+        repo.removeTeamMember(member.id).map { "Removed from team" }
+    }
+
+    private fun mutate(block: suspend () -> Result<String>) {
+        _state.update { it.copy(working = true, message = null) }
+        viewModelScope.launch {
+            val result = block()
+            result
+                .onSuccess { msg -> _state.update { it.copy(message = msg) } }
+                .onFailure { e -> _state.update { it.copy(message = e.toUserMessage()) } }
+            _state.update { it.copy(working = false) }
+            load()
+        }
+    }
+
+    fun consumeMessage() = _state.update { it.copy(message = null) }
+}

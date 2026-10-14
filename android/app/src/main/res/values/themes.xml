@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.BevyOrganizer" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.BevyOrganizer.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#303542</item>
+        <item name="postSplashScreenTheme">@style/Theme.BevyOrganizer</item>
+    </style>
+</resources>
