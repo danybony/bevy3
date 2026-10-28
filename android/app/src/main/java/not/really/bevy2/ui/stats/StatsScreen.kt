@@ -1,5 +1,6 @@
 package not.really.bevy2.ui.stats
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,10 +36,7 @@ import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -47,10 +45,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -70,6 +73,7 @@ import not.really.bevy2.ui.common.ProgressWave
 import not.really.bevy2.ui.common.ShapedIcon
 import not.really.bevy2.ui.common.UiState
 import not.really.bevy2.ui.common.toUserMessage
+import not.really.bevy2.ui.theme.BevyOrganizerTheme
 import not.really.bevy2.ui.theme.ExpressiveShapes
 import kotlin.math.roundToInt
 import kotlinx.coroutines.async
@@ -246,14 +250,8 @@ private fun LazyGridScope.attendanceItems(data: StatsData) {
         }
         else -> {
             item(span = { GridItemSpan(maxLineSpan) }) { AttendanceSummaryCard(data.attendance) }
-            // One item so the rows can sit SegmentedGap apart as an expressive segmented list.
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                    data.pastEvents.forEachIndexed { index, event ->
-                        PastEventRow(event, ListItemDefaults.segmentedShapes(index, data.pastEvents.size))
-                    }
-                }
-            }
+            // One item, so each row can draw its stretch of the timeline into the next one.
+            item(span = { GridItemSpan(maxLineSpan) }) { PastEventsTimeline(data.pastEvents) }
         }
     }
 }
@@ -484,41 +482,113 @@ private fun SummaryLine(icon: ImageVector, value: String, label: String) {
     }
 }
 
+/** Past events as a timeline: no containers, date badges joined by a dashed line. */
+@Composable
+private fun PastEventsTimeline(events: List<Event>, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        events.forEachIndexed { index, event ->
+            PastEventRow(event, connectsToNext = index < events.lastIndex)
+        }
+    }
+}
+
+private val TimelineRowPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+private val TimelineBadgeSize = 56.dp
+/** Breathing room between a badge and the end of the dashed line. */
+private val TimelineLineInset = 6.dp
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PastEventRow(event: Event, shapes: ListItemShapes) {
+private fun PastEventRow(event: Event, connectsToNext: Boolean) {
     val registered = event.registeredCount
     val rate = event.checkInRate
-    SegmentedListItem(
-        shapes = shapes,
-        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        leadingContent = { DateBadge(EventDate.parse(event.startDate)) },
-        supportingContent = {
-            if (registered == null) {
-                Text("No attendance data")
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    LinearWavyProgressIndicator(
-                        progress = { rate ?: 0f },
-                        modifier = Modifier.fillMaxWidth(),
-                        trackColor = MaterialTheme.colorScheme.secondaryContainer,
-                        stopSize = 0.dp,
-                        amplitude = ProgressWave.Static,
-                    )
-                    Row {
-                        Text(
-                            "${event.checkinCount ?: 0}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(" / $registered checked in")
-                    }
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                if (!connectsToNext) return@drawBehind
+                // Badges sit at the same spot in every row, so the line runs from just below
+                // this one to just above the next, drawing past this row's bottom edge.
+                val top = TimelineRowPadding.calculateTopPadding().toPx()
+                val badge = TimelineBadgeSize.toPx()
+                val inset = TimelineLineInset.toPx()
+                val x = TimelineRowPadding.calculateLeftPadding(layoutDirection).toPx() + badge / 2
+                val dash = 4.dp.toPx()
+                drawLine(
+                    color = lineColor,
+                    start = Offset(x, top + badge + inset),
+                    end = Offset(x, size.height + top - inset),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 2)),
+                )
+            }
+            .padding(TimelineRowPadding),
+    ) {
+        DateBadge(EventDate.parse(event.startDate), Modifier.size(TimelineBadgeSize))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row {
+                Text(
+                    event.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (rate != null) {
+                    Spacer(Modifier.width(16.dp))
+                    Text("${(rate * 100).toInt()}%", style = MaterialTheme.typography.titleMedium)
                 }
             }
-        },
-        trailingContent = rate?.let { r -> { Text("${(r * 100).toInt()}%", style = MaterialTheme.typography.titleMedium) } },
-    ) {
-        Text(event.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (registered == null) {
+                Text(
+                    "No attendance data",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LinearWavyProgressIndicator(
+                    progress = { rate ?: 0f },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    trackColor = MaterialTheme.colorScheme.secondaryContainer,
+                    stopSize = 0.dp,
+                    amplitude = ProgressWave.Static,
+                )
+                Row {
+                    Text(
+                        "${event.checkinCount ?: 0}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        " / $registered checked in",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "Light")
+@Preview(name = "Dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun PastEventsTimelinePreview() {
+    BevyOrganizerTheme(dynamicColor = false) {
+        Surface {
+            PastEventsTimeline(
+                listOf(
+                    Event(1, "Modern Digital Identity: dall'OIDC alla sicurezza degli agenti", startDate = "2026-10-22T19:00:00+02:00", totalAttendees = 66, checkinCount = 33),
+                    Event(2, "Agentic Apps con Google Gemini SDK e TypeScript", startDate = "2026-09-25T19:00:00+02:00", totalAttendees = 122, checkinCount = 51),
+                    Event(3, "Angular vs React, dal Talk alla Pratica: costruiamo un'app con entrambi", startDate = "2026-05-27T19:00:00+02:00", totalAttendees = 32, checkinCount = 18),
+                    Event(4, "Google I/O Extended 2026 Watch Party Milano", startDate = "2026-05-19T18:00:00+02:00", totalAttendees = 123, checkinCount = 65),
+                    Event(5, "Community meetup", startDate = "2026-03-04T19:00:00+01:00"),
+                ),
+            )
+        }
     }
 }
 
