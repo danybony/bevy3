@@ -6,17 +6,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -37,10 +42,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +64,41 @@ import not.really.bevy2.data.Roles
 import not.really.bevy2.data.model.MemberHit
 import not.really.bevy2.data.model.Role
 import not.really.bevy2.ui.common.InitialsAvatar
+import not.really.bevy2.ui.common.ShapedIcon
 import not.really.bevy2.ui.theme.ExpressiveShapes
+
+/** Add-member form fields, shared by the dialog (phones) and the side pane (large screens). */
+@Stable
+class AddMemberFormState(userId: String = "", title: String = "", roleId: Int = Roles.CHECK_IN_STAFF) {
+    var userId by mutableStateOf(userId)
+    var title by mutableStateOf(title)
+    var roleId by mutableIntStateOf(roleId)
+
+    /** Id filled in by picking a search result, as opposed to typed by hand. */
+    var pickedId by mutableStateOf<String?>(null)
+
+    val canSubmit: Boolean get() = userId.toLongOrNull() != null
+
+    fun reset() {
+        userId = ""
+        title = ""
+        roleId = Roles.CHECK_IN_STAFF
+        pickedId = null
+    }
+
+    companion object {
+        val Saver = listSaver<AddMemberFormState, Any?>(
+            save = { listOf(it.userId, it.title, it.roleId, it.pickedId) },
+            restore = {
+                AddMemberFormState(it[0] as String, it[1] as String, it[2] as Int).apply { pickedId = it[3] as String? }
+            },
+        )
+    }
+}
+
+@Composable
+fun rememberAddMemberFormState(): AddMemberFormState =
+    rememberSaveable(saver = AddMemberFormState.Saver) { AddMemberFormState() }
 
 /**
  * Adds a chapter team member in a chosen role. Defaults to Check-in Staff
@@ -66,7 +108,6 @@ import not.really.bevy2.ui.theme.ExpressiveShapes
  * BevyRepository.searchMembers); picking a result fills their Bevy user id,
  * which can also be typed directly.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTeamMemberDialog(
     roles: List<Role>,
@@ -77,22 +118,117 @@ fun AddTeamMemberDialog(
     onDismiss: () -> Unit,
     onConfirm: (userId: Long, title: String, roleId: Int) -> Unit,
 ) {
-    var userId by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var roleId by remember { mutableIntStateOf(Roles.CHECK_IN_STAFF) }
+    val form = rememberAddMemberFormState()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add team member") },
+        text = {
+            AddTeamMemberFields(
+                form = form,
+                roles = roles,
+                search = search,
+                onSearchQuery = onSearchQuery,
+                onPickMember = onPickMember,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !working && form.canSubmit,
+                onClick = { form.userId.toLongOrNull()?.let { onConfirm(it, form.title, form.roleId) } },
+            ) { Text("Add") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/**
+ * The same form, always visible as the detail pane next to the team list on
+ * large screens. It clears itself after each add.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun AddTeamMemberPane(
+    roles: List<Role>,
+    working: Boolean,
+    search: MemberSearchState,
+    onSearchQuery: (String) -> Unit,
+    onPickMember: (MemberHit) -> Unit,
+    onReset: () -> Unit,
+    onConfirm: (userId: Long, title: String, roleId: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val form = rememberAddMemberFormState()
+    val clear = {
+        form.reset()
+        onReset()
+    }
+    Box(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Card(
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ShapedIcon(
+                        Icons.Filled.PersonAdd,
+                        container = MaterialTheme.colorScheme.primaryContainer,
+                        content = MaterialTheme.colorScheme.onPrimaryContainer,
+                        size = 48.dp,
+                        shape = ExpressiveShapes.Cookie,
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Text("Add team member", style = MaterialTheme.typography.headlineSmall)
+                }
+                AddTeamMemberFields(
+                    form = form,
+                    roles = roles,
+                    search = search,
+                    onSearchQuery = onSearchQuery,
+                    onPickMember = onPickMember,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TextButton(onClick = clear) { Text("Clear") }
+                    Button(
+                        enabled = !working && form.canSubmit,
+                        shapes = ButtonDefaults.shapes(),
+                        onClick = {
+                            form.userId.toLongOrNull()?.let { onConfirm(it, form.title, form.roleId) }
+                            clear()
+                        },
+                    ) { Text("Add") }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddTeamMemberFields(
+    form: AddMemberFormState,
+    roles: List<Role>,
+    search: MemberSearchState,
+    onSearchQuery: (String) -> Unit,
+    onPickMember: (MemberHit) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var roleMenuOpen by remember { mutableStateOf(false) }
 
     // Picking a search result fills the id field; clearing the pick clears it
     // again unless it was edited by hand in the meantime.
-    var pickedId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(search.selected) {
         val id = search.selected?.userId?.toString()
         if (id != null) {
-            userId = id
-            pickedId = id
-        } else if (pickedId != null) {
-            if (userId == pickedId) userId = ""
-            pickedId = null
+            form.userId = id
+            form.pickedId = id
+        } else if (form.pickedId != null) {
+            if (form.userId == form.pickedId) form.userId = ""
+            form.pickedId = null
         }
     }
 
@@ -103,82 +239,69 @@ fun AddTeamMemberDialog(
             Role(Roles.CHECK_IN_STAFF, "Check-in Staff"),
         )
     }
-    val selectedRoleName = roleOptions.firstOrNull { it.id == roleId }?.name ?: "Check-in Staff"
+    val selectedRoleName = roleOptions.firstOrNull { it.id == form.roleId }?.name ?: "Check-in Staff"
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add team member") },
-        text = {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier,
+    ) {
+        MemberSearchField(search, onSearchQuery)
+
+        val selected = search.selected
+        if (selected != null) {
+            SelectedMember(selected)
+        } else {
+            MemberResults(search, onPickMember)
+        }
+
+        OutlinedTextField(
+            value = form.userId,
+            onValueChange = { form.userId = it.filter(Char::isDigit) },
+            label = { Text("Bevy user ID") },
+            supportingText = { Text("Filled in when you pick someone above") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = form.title,
+            onValueChange = { form.title = it },
+            label = { Text("Title (e.g. Volunteer)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ExposedDropdownMenuBox(
+            expanded = roleMenuOpen,
+            onExpandedChange = { roleMenuOpen = it },
+        ) {
+            OutlinedTextField(
+                value = selectedRoleName,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Role") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleMenuOpen) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            )
+            ExposedDropdownMenu(
+                expanded = roleMenuOpen,
+                onDismissRequest = { roleMenuOpen = false },
             ) {
-                MemberSearchField(search, onSearchQuery)
-
-                val selected = search.selected
-                if (selected != null) {
-                    SelectedMember(selected)
-                } else {
-                    MemberResults(search, onPickMember)
-                }
-
-                OutlinedTextField(
-                    value = userId,
-                    onValueChange = { userId = it.filter(Char::isDigit) },
-                    label = { Text("Bevy user ID") },
-                    supportingText = { Text("Filled in when you pick someone above") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Title (e.g. Volunteer)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                ExposedDropdownMenuBox(
-                    expanded = roleMenuOpen,
-                    onExpandedChange = { roleMenuOpen = it },
-                ) {
-                    OutlinedTextField(
-                        value = selectedRoleName,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Role") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleMenuOpen) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                roleOptions.forEach { role ->
+                    DropdownMenuItem(
+                        text = { Text(role.name) },
+                        onClick = { form.roleId = role.id; roleMenuOpen = false },
                     )
-                    ExposedDropdownMenu(
-                        expanded = roleMenuOpen,
-                        onDismissRequest = { roleMenuOpen = false },
-                    ) {
-                        roleOptions.forEach { role ->
-                            DropdownMenuItem(
-                                text = { Text(role.name) },
-                                onClick = { roleId = role.id; roleMenuOpen = false },
-                            )
-                        }
-                    }
                 }
-                Text(
-                    "Check-in Staff can scan and check in attendees only.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !working && userId.isNotBlank(),
-                onClick = { userId.toLongOrNull()?.let { onConfirm(it, title, roleId) } },
-            ) { Text("Add") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+        }
+        Text(
+            "Check-in Staff can scan and check in attendees only.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

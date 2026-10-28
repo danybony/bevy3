@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -135,9 +136,14 @@ class StatsViewModel(private val repo: BevyRepository) : ViewModel() {
     }
 }
 
+/**
+ * Chapter statistics. One scrolling grid on phones and foldables; on expanded
+ * windows a two-column dashboard: chapter overview next to past-events
+ * attendance, each scrolling on its own.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StatsScreen(container: AppContainer) {
+fun StatsScreen(container: AppContainer, expanded: Boolean) {
     val vm: StatsViewModel = viewModel(
         factory = viewModelFactory { initializer { StatsViewModel(container.repository) } },
     )
@@ -152,7 +158,7 @@ fun StatsScreen(container: AppContainer) {
             onRefresh = { vm.load(isRefresh = true) },
             modifier = Modifier.fillMaxSize(),
         ) {
-            StatsContent(s.data)
+            if (expanded) StatsDashboard(s.data) else StatsContent(s.data)
         }
     }
 }
@@ -161,9 +167,46 @@ private data class Kpi(val label: String, val value: String, val icon: ImageVect
 
 @Composable
 private fun StatsContent(data: StatsData) {
+    val kpis = kpis(data)
+    StatsGrid(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)) {
+        overviewItems(data, kpis)
+        attendanceItems(data)
+    }
+}
+
+/** Large screens: overview and attendance side by side, so both are visible at once. */
+@Composable
+private fun StatsDashboard(data: StatsData) {
+    val kpis = kpis(data)
+    Row(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        val columnPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp)
+        StatsGrid(contentPadding = columnPadding, modifier = Modifier.weight(1f)) { overviewItems(data, kpis) }
+        StatsGrid(contentPadding = columnPadding, modifier = Modifier.weight(1f)) { attendanceItems(data) }
+    }
+}
+
+/** Two-column grid: KPI cards pair up, everything else spans the full width. */
+@Composable
+private fun StatsGrid(
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    content: LazyGridScope.() -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = contentPadding,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+    )
+}
+
+@Composable
+private fun kpis(data: StatsData): List<Kpi> {
     val c = data.chapter
     val attendance = data.attendance
-    val kpis = buildList {
+    return buildList {
         c.upcomingEventCount?.let { add(Kpi("Upcoming events", it.toString(), Icons.Outlined.CalendarMonth, ExpressiveShapes.Cookie4)) }
         data.statusCounter["Completed"]?.let { add(Kpi("Events held", compact(it), Icons.Outlined.EventAvailable, ExpressiveShapes.Clover)) }
         c.totalTicketsSoldLifetime?.let { add(Kpi("Tickets sold", compact(it), Icons.Outlined.ConfirmationNumber, ExpressiveShapes.Pentagon)) }
@@ -172,45 +215,42 @@ private fun StatsContent(data: StatsData) {
             add(Kpi("Avg. check-ins / event", compact(avg), Icons.Outlined.HowToReg, ExpressiveShapes.Sunny))
         }
     }
+}
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) { MembersHero(c) }
+private fun LazyGridScope.overviewItems(data: StatsData, kpis: List<Kpi>) {
+    val c = data.chapter
+    item(span = { GridItemSpan(maxLineSpan) }) { MembersHero(c) }
 
-        itemsIndexed(kpis) { index, kpi -> KpiCard(kpi, index) }
+    itemsIndexed(kpis) { index, kpi -> KpiCard(kpi, index) }
 
-        c.monthlyEventsLast12?.let { active ->
-            item(span = { GridItemSpan(maxLineSpan) }) { ActiveMonthsCard(active, c.availableMonthsLast12, c.eventActivityPercentageLast12) }
+    c.monthlyEventsLast12?.let { active ->
+        item(span = { GridItemSpan(maxLineSpan) }) { ActiveMonthsCard(active, c.availableMonthsLast12, c.eventActivityPercentageLast12) }
+    }
+
+    if (data.statusCounter.values.any { it > 0 }) {
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader("Event pipeline") }
+        item(span = { GridItemSpan(maxLineSpan) }) { StatusBreakdown(data.statusCounter) }
+    }
+}
+
+private fun LazyGridScope.attendanceItems(data: StatsData) {
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        SectionHeader("Past events attendance", "Registered vs checked in · last ${data.pastEvents.size} completed")
+    }
+    when {
+        data.pastEventsError != null -> item(span = { GridItemSpan(maxLineSpan) }) {
+            InlineNote("Couldn't load past events: ${data.pastEventsError}")
         }
-
-        if (data.statusCounter.values.any { it > 0 }) {
-            item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader("Event pipeline") }
-            item(span = { GridItemSpan(maxLineSpan) }) { StatusBreakdown(data.statusCounter) }
+        data.pastEvents.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
+            InlineNote("No completed events yet.")
         }
-
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            SectionHeader("Past events attendance", "Registered vs checked in · last ${data.pastEvents.size} completed")
-        }
-        when {
-            data.pastEventsError != null -> item(span = { GridItemSpan(maxLineSpan) }) {
-                InlineNote("Couldn't load past events: ${data.pastEventsError}")
-            }
-            data.pastEvents.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-                InlineNote("No completed events yet.")
-            }
-            else -> {
-                item(span = { GridItemSpan(maxLineSpan) }) { AttendanceSummaryCard(data.attendance) }
-                // One item so the rows can sit SegmentedGap apart as an expressive segmented list.
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-                        data.pastEvents.forEachIndexed { index, event ->
-                            PastEventRow(event, ListItemDefaults.segmentedShapes(index, data.pastEvents.size))
-                        }
+        else -> {
+            item(span = { GridItemSpan(maxLineSpan) }) { AttendanceSummaryCard(data.attendance) }
+            // One item so the rows can sit SegmentedGap apart as an expressive segmented list.
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+                    data.pastEvents.forEachIndexed { index, event ->
+                        PastEventRow(event, ListItemDefaults.segmentedShapes(index, data.pastEvents.size))
                     }
                 }
             }

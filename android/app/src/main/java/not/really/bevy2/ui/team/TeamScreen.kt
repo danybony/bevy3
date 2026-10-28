@@ -52,25 +52,33 @@ import not.really.bevy2.ui.common.EmptyState
 import not.really.bevy2.ui.common.FullScreenError
 import not.really.bevy2.ui.common.FullScreenLoading
 import not.really.bevy2.ui.common.InitialsAvatar
+import not.really.bevy2.ui.common.ListDetailPanes
 import not.really.bevy2.ui.theme.ExpressiveShapes
 
+/**
+ * Chapter team. Adding a member is a dialog on phones; on large screens ([wide])
+ * the form is a pane next to the list.
+ */
 @Composable
-fun TeamScreen(container: AppContainer) {
+fun TeamScreen(container: AppContainer, wide: Boolean) {
     val vm: TeamViewModel = viewModel(
         factory = viewModelFactory { initializer { TeamViewModel(container.repository) } },
     )
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var showAdd by remember { mutableStateOf(false) }
+    val formPane = wide && state.canAdd
 
     LaunchedEffect(state.message) {
         state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
     }
+    // Unfolded with the dialog open: the pane takes over (a picked member carries over).
+    LaunchedEffect(formPane) { if (formPane) showAdd = false }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (state.canAdd) {
+            if (state.canAdd && !formPane) {
                 MediumExtendedFloatingActionButton(
                     onClick = { vm.resetMemberSearch(); showAdd = true },
                     icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
@@ -79,14 +87,15 @@ fun TeamScreen(container: AppContainer) {
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        val list: @Composable () -> Unit = {
             when {
                 state.loading -> FullScreenLoading()
                 state.error != null -> FullScreenError(state.error!!, onRetry = vm::load)
                 state.members.isEmpty() -> EmptyState("No team members yet", icon = Icons.Outlined.GroupOff)
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                    // Room for the FAB, when there is one.
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (formPane) 24.dp else 104.dp),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
                     itemsIndexed(state.members, key = { _, m -> m.id }) { index, member ->
@@ -103,9 +112,32 @@ fun TeamScreen(container: AppContainer) {
                 }
             }
         }
+        if (formPane) {
+            ListDetailPanes(
+                list = list,
+                detail = {
+                    AddTeamMemberPane(
+                        roles = state.roles,
+                        working = state.working,
+                        search = state.memberSearch,
+                        onSearchQuery = vm::onMemberQuery,
+                        onPickMember = vm::pickMember,
+                        onReset = vm::resetMemberSearch,
+                        onConfirm = vm::addMember,
+                        modifier = Modifier.padding(end = 16.dp, top = 8.dp, bottom = 16.dp),
+                    )
+                },
+                modifier = Modifier.padding(padding),
+                // Rows carry a role chip, so the list needs more room than the form.
+                listFraction = 0.6f,
+                maxListWidth = 480.dp,
+            )
+        } else {
+            Box(Modifier.fillMaxSize().padding(padding)) { list() }
+        }
     }
 
-    if (showAdd) {
+    if (showAdd && !formPane) {
         AddTeamMemberDialog(
             roles = state.roles,
             working = state.working,

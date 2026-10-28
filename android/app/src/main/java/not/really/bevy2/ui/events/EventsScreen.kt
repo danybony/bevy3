@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -40,7 +42,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -60,6 +65,7 @@ import coil.request.ImageRequest
 import not.really.bevy2.AppContainer
 import not.really.bevy2.data.BevyRepository
 import not.really.bevy2.data.model.Event
+import not.really.bevy2.ui.attendees.AttendeesScreen
 import not.really.bevy2.ui.common.CardImageCorners
 import not.really.bevy2.ui.common.HeroImageCorners
 import not.really.bevy2.ui.common.eventBannerCacheKey
@@ -70,6 +76,8 @@ import not.really.bevy2.ui.common.EmptyState
 import not.really.bevy2.ui.common.EventDate
 import not.really.bevy2.ui.common.FullScreenError
 import not.really.bevy2.ui.common.FullScreenLoading
+import not.really.bevy2.ui.common.ListDetailPanes
+import not.really.bevy2.ui.common.LocalSharedTransitionScope
 import not.really.bevy2.ui.common.ShapedIcon
 import not.really.bevy2.ui.common.ProgressWave
 import not.really.bevy2.ui.common.UiState
@@ -101,41 +109,113 @@ class EventsViewModel(private val repo: BevyRepository) : ViewModel() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Check-in events. On phones a tap opens the attendee list full screen ([onEventClick]);
+ * on large screens ([wide]) it's a list-detail with the attendees of [selectedEventId]
+ * next to the list.
+ */
 @Composable
-fun EventsScreen(container: AppContainer, onEventClick: (Event) -> Unit) {
+fun EventsScreen(
+    container: AppContainer,
+    wide: Boolean,
+    selectedEventId: Long?,
+    onSelectEvent: (Long?) -> Unit,
+    onEventClick: (Event) -> Unit,
+) {
     val vm: EventsViewModel = viewModel(
         factory = viewModelFactory { initializer { EventsViewModel(container.repository) } },
     )
     val state by vm.state.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val events = (state as? UiState.Success)?.data
+    val selected = events?.firstOrNull { it.id == selectedEventId }
 
-    when (val s = state) {
-        is UiState.Loading -> FullScreenLoading()
-        is UiState.Error -> FullScreenError(s.message, onRetry = { vm.load() })
-        is UiState.Success -> PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = { vm.load(isRefresh = true) },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (s.data.isEmpty()) {
-                    item(key = "empty") {
-                        EmptyState(
-                            title = "Nothing to check in",
-                            message = "Events open for check-in will show up here.",
-                            icon = Icons.Outlined.EventBusy,
-                            modifier = Modifier.height(360.dp),
+    // Folded (or resized down) with an event in the detail pane: carry on in the full-screen attendee list.
+    LaunchedEffect(wide, selected) {
+        if (!wide && selected != null) {
+            onSelectEvent(null)
+            onEventClick(selected)
+        }
+    }
+
+    val list: @Composable () -> Unit = {
+        when (val s = state) {
+            is UiState.Loading -> FullScreenLoading()
+            is UiState.Error -> FullScreenError(s.message, onRetry = { vm.load() })
+            is UiState.Success -> EventList(
+                events = s.data,
+                selectedId = if (wide) selectedEventId else null,
+                refreshing = refreshing,
+                onRefresh = { vm.load(isRefresh = true) },
+                onEventClick = if (wide) ({ onSelectEvent(it.id) }) else onEventClick,
+            )
+        }
+    }
+
+    if (!wide) {
+        list()
+        return
+    }
+    // Card and pane show the same event side by side, so no shared-element morph here.
+    CompositionLocalProvider(LocalSharedTransitionScope provides null) {
+        ListDetailPanes(
+            list = list,
+            detail = {
+                if (selected == null) {
+                    EmptyState(
+                        title = "Select an event",
+                        message = "Its attendees will show up here.",
+                        icon = Icons.Outlined.TouchApp,
+                    )
+                } else {
+                    // Fresh screen state (header, sheets) per event.
+                    key(selected.id) {
+                        AttendeesScreen(
+                            container = container,
+                            eventId = selected.id,
+                            eventTitle = selected.title,
+                            bannerUrl = selected.croppedBannerUrl,
+                            onBack = null,
+                            modifier = Modifier.padding(end = 16.dp, top = 8.dp, bottom = 16.dp),
                         )
                     }
                 }
-                items(s.data, key = { it.id }) { event ->
-                    EventCard(event, onClick = { onEventClick(event) })
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EventList(
+    events: List<Event>,
+    selectedId: Long?,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    onEventClick: (Event) -> Unit,
+) {
+    PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (events.isEmpty()) {
+                item(key = "empty") {
+                    EmptyState(
+                        title = "Nothing to check in",
+                        message = "Events open for check-in will show up here.",
+                        icon = Icons.Outlined.EventBusy,
+                        modifier = Modifier.height(360.dp),
+                    )
                 }
+            }
+            items(events, key = { it.id }) { event ->
+                EventCard(event, selected = event.id == selectedId, onClick = { onEventClick(event) })
             }
         }
     }
@@ -143,12 +223,14 @@ fun EventsScreen(container: AppContainer, onEventClick: (Event) -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun EventCard(event: Event, onClick: () -> Unit) {
+private fun EventCard(event: Event, selected: Boolean, onClick: () -> Unit) {
     val date = EventDate.parse(event.startDate)
     Card(
         onClick = onClick,
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        // Selection only exists in the list-detail layout.
+        border = if (selected) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Box(

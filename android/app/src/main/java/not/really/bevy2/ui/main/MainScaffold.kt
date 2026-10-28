@@ -5,8 +5,13 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.automirrored.outlined.EventNote
@@ -26,11 +31,16 @@ import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -39,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import not.really.bevy2.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -52,6 +63,8 @@ import not.really.bevy2.ui.attendees.AttendeesScreen
 import not.really.bevy2.ui.common.ChapterLogo
 import not.really.bevy2.ui.common.LocalRootVisibilityScope
 import not.really.bevy2.ui.common.LocalSharedTransitionScope
+import not.really.bevy2.ui.common.isExpandedLayout
+import not.really.bevy2.ui.common.isWideLayout
 import not.really.bevy2.ui.events.EventsScreen
 import not.really.bevy2.ui.stats.StatsScreen
 import not.really.bevy2.ui.team.TeamScreen
@@ -81,11 +94,27 @@ private val Motion = MotionScheme.expressive()
  * Root: the tabbed home and the attendee detail, inside one SharedTransitionLayout
  * so the event image morphs from its card into the detail header. The detail sits
  * outside the tab scaffold, so the bars don't jump mid-transition.
+ *
+ * On large screens the attendee list is instead the detail pane of the events tab
+ * (see [isWideLayout]); [selectedEventId] is that pane's selection.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MainScaffold(container: AppContainer) {
     val rootNav = rememberNavController()
+    val wide = isWideLayout()
+    var selectedEventId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    // Unfolded (or resized) while on the full-screen attendee list: show it in the
+    // events list-detail instead. The way back (folding) is handled by EventsScreen.
+    LaunchedEffect(wide) {
+        val entry = rootNav.currentBackStackEntry ?: return@LaunchedEffect
+        if (wide && entry.destination.hasRoute<AttendeesRoute>()) {
+            selectedEventId = entry.toRoute<AttendeesRoute>().eventId
+            rootNav.popBackStack()
+        }
+    }
+
     SharedTransitionLayout {
         CompositionLocalProvider(LocalSharedTransitionScope provides this) {
             NavHost(
@@ -106,6 +135,9 @@ fun MainScaffold(container: AppContainer) {
                     CompositionLocalProvider(LocalRootVisibilityScope provides this) {
                         HomeTabs(
                             container = container,
+                            wide = wide,
+                            selectedEventId = selectedEventId,
+                            onSelectEvent = { selectedEventId = it },
                             onEventClick = { event ->
                                 rootNav.navigate(AttendeesRoute(event.id, event.title, event.croppedBannerUrl))
                             },
@@ -131,7 +163,13 @@ fun MainScaffold(container: AppContainer) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HomeTabs(container: AppContainer, onEventClick: (Event) -> Unit) {
+private fun HomeTabs(
+    container: AppContainer,
+    wide: Boolean,
+    selectedEventId: Long?,
+    onSelectEvent: (Long?) -> Unit,
+    onEventClick: (Event) -> Unit,
+) {
     val nav = rememberNavController()
     val scope = rememberCoroutineScope()
     val chapter by container.repository.activeChapter.collectAsStateWithLifecycle()
@@ -150,66 +188,98 @@ private fun HomeTabs(container: AppContainer, onEventClick: (Event) -> Unit) {
     val currentTab = tabs.firstOrNull { tab -> currentDest?.hierarchy?.any { it.route == tab.routeName } == true } ?: tabs.first()
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // Phones and foldables keep the bottom bar; expanded windows get a rail on the start side.
+    val rail = isExpandedLayout()
+    val onTabClick = { tab: TopDest ->
+        nav.navigate(tab.route) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            MediumFlexibleTopAppBar(
-                title = { Text(currentTab.label) },
-                subtitle = {
-                    Text(chapter?.title ?: stringResource(R.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                navigationIcon = {
-                    ChapterLogo(
-                        name = chapterInfo?.title ?: chapter?.title.orEmpty(),
-                        logoUrl = chapterInfo?.logo?.best,
-                        size = 40.dp,
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                },
-                actions = {
-                    IconButton(onClick = { scope.launch { container.repository.logout() } }) {
-                        Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = "Sign out")
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
-        },
-        bottomBar = {
-            ShortNavigationBar {
+    Row {
+        if (rail) {
+            WideNavigationRail {
                 tabs.forEach { tab ->
                     val selected = tab == currentTab
-                    ShortNavigationBarItem(
+                    WideNavigationRailItem(
+                        railExpanded = false,
                         selected = selected,
-                        onClick = {
-                            nav.navigate(tab.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        onClick = { onTabClick(tab) },
                         icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
                         label = { Text(tab.label) },
                     )
                 }
             }
-        },
-    ) { innerPadding ->
-        NavHost(
-            navController = nav,
-            startDestination = EventsRoute,
-            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
-            enterTransition = {
-                fadeIn(Motion.defaultEffectsSpec()) +
-                    scaleIn(Motion.defaultSpatialSpec(), initialScale = 0.94f)
+        }
+        Scaffold(
+            modifier = Modifier
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                // The rail already pads for the start inset.
+                .then(if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier),
+            topBar = {
+                MediumFlexibleTopAppBar(
+                    title = { Text(currentTab.label) },
+                    subtitle = {
+                        Text(chapter?.title ?: stringResource(R.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    },
+                    navigationIcon = {
+                        ChapterLogo(
+                            name = chapterInfo?.title ?: chapter?.title.orEmpty(),
+                            logoUrl = chapterInfo?.logo?.best,
+                            size = 40.dp,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    },
+                    actions = {
+                        IconButton(onClick = { scope.launch { container.repository.logout() } }) {
+                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = "Sign out")
+                        }
+                    },
+                    scrollBehavior = scrollBehavior,
+                )
             },
-            exitTransition = { fadeOut(Motion.fastEffectsSpec()) },
-            popEnterTransition = { fadeIn(Motion.defaultEffectsSpec()) },
-            popExitTransition = { fadeOut(Motion.fastEffectsSpec()) },
-        ) {
-            composable<EventsRoute> { EventsScreen(container = container, onEventClick = onEventClick) }
-            composable<TeamRoute> { TeamScreen(container) }
-            composable<StatsRoute> { StatsScreen(container) }
+            bottomBar = {
+                if (!rail) {
+                    ShortNavigationBar {
+                        tabs.forEach { tab ->
+                            val selected = tab == currentTab
+                            ShortNavigationBarItem(
+                                selected = selected,
+                                onClick = { onTabClick(tab) },
+                                icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
+                                label = { Text(tab.label) },
+                            )
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            NavHost(
+                navController = nav,
+                startDestination = EventsRoute,
+                modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+                enterTransition = {
+                    fadeIn(Motion.defaultEffectsSpec()) +
+                        scaleIn(Motion.defaultSpatialSpec(), initialScale = 0.94f)
+                },
+                exitTransition = { fadeOut(Motion.fastEffectsSpec()) },
+                popEnterTransition = { fadeIn(Motion.defaultEffectsSpec()) },
+                popExitTransition = { fadeOut(Motion.fastEffectsSpec()) },
+            ) {
+                composable<EventsRoute> {
+                    EventsScreen(
+                        container = container,
+                        wide = wide,
+                        selectedEventId = selectedEventId,
+                        onSelectEvent = onSelectEvent,
+                        onEventClick = onEventClick,
+                    )
+                }
+                composable<TeamRoute> { TeamScreen(container, wide = wide) }
+                composable<StatsRoute> { StatsScreen(container, expanded = rail) }
+            }
         }
     }
 }

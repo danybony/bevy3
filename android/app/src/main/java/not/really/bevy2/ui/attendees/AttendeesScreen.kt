@@ -111,6 +111,11 @@ import not.really.bevy2.ui.common.sharedEventImage
 import not.really.bevy2.ui.common.sharedEventTitle
 import not.really.bevy2.ui.theme.ExpressiveShapes
 
+/**
+ * Attendees of one event. [onBack] is null when shown as the detail pane of the
+ * events list-detail (large screens): no back button, no status-bar inset, and
+ * rounded top corners on the header.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendeesScreen(
@@ -118,7 +123,8 @@ fun AttendeesScreen(
     eventId: Long,
     eventTitle: String,
     bannerUrl: String?,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val vm: AttendeesViewModel = viewModel(
         key = "attendees-$eventId",
@@ -152,6 +158,7 @@ fun AttendeesScreen(
         onToggle = vm::toggleCheckIn,
         onRetry = vm::load,
         onRefresh = vm::refresh,
+        modifier = modifier,
     )
 
     state.pendingUndo?.let { attendee ->
@@ -199,15 +206,17 @@ private fun AttendeesLayout(
     bannerUrl: String?,
     state: AttendeesUiState,
     snackbar: SnackbarHostState,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onScan: () -> Unit,
     onAdd: () -> Unit,
     onQueryChange: (String) -> Unit,
     onToggle: (Attendee) -> Unit,
     onRetry: () -> Unit,
     onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Scaffold(
+        modifier = modifier,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -234,7 +243,8 @@ private fun AttendeesLayout(
         // Collapsing header: the hero shrinks to a compact bar before the list scrolls,
         // and expands again once the list is back at the top.
         val density = LocalDensity.current
-        val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        // As a pane the header sits below the app bar, away from the status bar.
+        val statusTop = if (onBack == null) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val header = remember(density, statusTop) {
             CollapsingHeaderState(
                 maxPx = with(density) { HeroExpandedHeight.toPx() },
@@ -391,9 +401,11 @@ private fun EventHero(
     collapse: Float,
     checkedIn: Int,
     total: Int,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
 ) {
     val bottomCorner = lerp(32.dp, 20.dp, collapse)
+    // Full-bleed on its own screen; a rounded card top as a pane.
+    val topCorner = if (onBack == null) bottomCorner else 0.dp
     Box(
         Modifier
             .fillMaxWidth()
@@ -404,7 +416,7 @@ private fun EventHero(
                 .matchParentSize()
                 .sharedEventImage(
                     eventId,
-                    own = Corners(0.dp, 0.dp, bottomCorner, bottomCorner),
+                    own = Corners(topCorner, topCorner, bottomCorner, bottomCorner),
                     other = CardImageCorners,
                 )
                 .background(MaterialTheme.colorScheme.primaryContainer),
@@ -447,11 +459,13 @@ private fun EventHero(
                     .background(Color.Black.copy(alpha = 0.4f * collapse)),
             )
         }
-        FilledTonalIconButton(
-            onClick = onBack,
-            modifier = Modifier.statusBarsPadding().padding(8.dp),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        if (onBack != null) {
+            FilledTonalIconButton(
+                onClick = onBack,
+                modifier = Modifier.statusBarsPadding().padding(8.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
         }
         Text(
             title,
@@ -462,7 +476,8 @@ private fun EventHero(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(
-                    start = lerp(20.dp, 64.dp, collapse),
+                    // Collapsed, the title moves next to the back button (if any).
+                    start = lerp(20.dp, if (onBack != null) 64.dp else 20.dp, collapse),
                     end = lerp(20.dp, 96.dp, collapse),
                     bottom = lerp(20.dp, 18.dp, collapse),
                 )
