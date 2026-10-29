@@ -141,6 +141,90 @@ data class Event(
         }
 }
 
+/** GET event_type/ — the registration kinds an event can use (e.g. 49 = Free registration). */
+@Serializable
+data class EventType(
+    val id: Int,
+    val slug: String,
+    val title: String,
+    val order: Int? = null,
+)
+
+/**
+ * POST event/ — a new event. The app only creates drafts: nothing is announced
+ * until the event is published from the Bevy dashboard. Null fields are left out
+ * of the body (explicitNulls = false); required ones have no default so they are
+ * always sent.
+ */
+@Serializable
+data class CreateEventRequest(
+    val chapter: Long,
+    @SerialName("event_type") val eventType: Int,
+    val status: String,
+    val title: String,
+    /** ISO 8601 with offset, e.g. 2027-12-15T18:30:00+01:00. */
+    @SerialName("start_date") val startDate: String,
+    @SerialName("end_date") val endDate: String,
+    @SerialName("event_timezone") val eventTimezone: String,
+    /** IN_PERSON, VIRTUAL or HYBRID. */
+    @SerialName("audience_type") val audienceType: String,
+    @SerialName("registration_required") val registrationRequired: Boolean,
+    @SerialName("is_hidden") val isHidden: Boolean,
+    @SerialName("description_short") val descriptionShort: String? = null,
+    /** HTML. */
+    val description: String? = null,
+    val tags: List<String>? = null,
+    @SerialName("venue_name") val venueName: String? = null,
+    @SerialName("venue_address") val venueAddress: String? = null,
+    @SerialName("venue_city") val venueCity: String? = null,
+    @SerialName("venue_zip_code") val venueZipCode: String? = null,
+    /** ISO 3166-1 alpha-2. */
+    @SerialName("venue_country") val venueCountry: String? = null,
+    @SerialName("hide_location") val hideLocation: Boolean? = null,
+    @SerialName("virtual_venue_link") val virtualVenueLink: String? = null,
+    @SerialName("total_capacity") val totalCapacity: Int? = null,
+    /** External registration events: where people sign up. */
+    @SerialName("use_external_ticketing") val useExternalTicketing: Boolean? = null,
+    @SerialName("custom_tickets_url") val customTicketsUrl: String? = null,
+)
+
+/**
+ * GET event/<id>/ — the editable side of an event (the list item [Event] carries
+ * only what the cards need).
+ */
+@Serializable
+data class EventDetail(
+    val id: Long,
+    val title: String,
+    val status: String? = null,
+    @SerialName("event_type") val eventType: Int? = null,
+    @SerialName("description_short") val descriptionShort: String? = null,
+    /** HTML. */
+    val description: String? = null,
+    @SerialName("start_date") val startDate: String? = null,
+    @SerialName("end_date") val endDate: String? = null,
+    @SerialName("event_timezone") val eventTimezone: String? = null,
+    @SerialName("audience_type") val audienceType: String? = null,
+    @SerialName("venue_name") val venueName: String? = null,
+    @SerialName("venue_address") val venueAddress: String? = null,
+    @SerialName("venue_city") val venueCity: String? = null,
+    @SerialName("venue_zip_code") val venueZipCode: String? = null,
+    @SerialName("venue_country") val venueCountry: String? = null,
+    @SerialName("hide_location") val hideLocation: Boolean = false,
+    @SerialName("virtual_venue_link") val virtualVenueLink: String? = null,
+    @Serializable(with = LenientIntSerializer::class) @SerialName("total_capacity") val totalCapacity: Int? = null,
+    @SerialName("registration_required") val registrationRequired: Boolean = true,
+    @SerialName("is_hidden") val isHidden: Boolean = false,
+    val tags: List<String> = emptyList(),
+    @SerialName("use_external_ticketing") val useExternalTicketing: Boolean = false,
+    @SerialName("custom_tickets_url") val customTicketsUrl: String? = null,
+)
+
+/** Values of [CreateEventRequest.status] / [Event.status]. */
+object EventStatus {
+    const val DRAFT = "Draft"
+}
+
 // ---- Attendees ----
 
 @Serializable

@@ -38,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,7 +66,10 @@ import not.really.bevy2.ui.common.LocalRootVisibilityScope
 import not.really.bevy2.ui.common.LocalSharedTransitionScope
 import not.really.bevy2.ui.common.isExpandedLayout
 import not.really.bevy2.ui.common.isWideLayout
+import not.really.bevy2.ui.events.EventFormScreen
 import not.really.bevy2.ui.events.EventsScreen
+import not.really.bevy2.ui.events.changesSavedMessage
+import not.really.bevy2.ui.events.draftSavedMessage
 import not.really.bevy2.ui.stats.StatsScreen
 import not.really.bevy2.ui.team.TeamScreen
 import kotlinx.coroutines.launch
@@ -76,6 +80,8 @@ import kotlinx.serialization.Serializable
 @Serializable object TeamRoute
 @Serializable object StatsRoute
 @Serializable object HomeRoute
+@Serializable object CreateEventRoute
+@Serializable data class EditEventRoute(val eventId: Long)
 @Serializable data class AttendeesRoute(val eventId: Long, val eventTitle: String, val bannerUrl: String? = null)
 
 private data class TopDest(
@@ -85,6 +91,10 @@ private data class TopDest(
     val route: Any,
     val routeName: String,
 )
+
+/** Results the edit form leaves on the attendee screen's back-stack entry. */
+private const val EVENT_TITLE_KEY = "eventTitle"
+private const val MESSAGE_KEY = "message"
 
 // NavHost transition lambdas aren't composable, so read the expressive scheme directly.
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -96,7 +106,9 @@ private val Motion = MotionScheme.expressive()
  * outside the tab scaffold, so the bars don't jump mid-transition.
  *
  * On large screens the attendee list is instead the detail pane of the events tab
- * (see [isWideLayout]); [selectedEventId] is that pane's selection.
+ * (see [isWideLayout]); [selectedEventId] is that pane's selection. The new-event
+ * and edit forms work the same way: root destinations on phones, the detail pane
+ * while [creatingEvent] / [editingEventId] on large screens.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -104,14 +116,34 @@ fun MainScaffold(container: AppContainer) {
     val rootNav = rememberNavController()
     val wide = isWideLayout()
     var selectedEventId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var creatingEvent by rememberSaveable { mutableStateOf(false) }
+    var editingEventId by rememberSaveable { mutableStateOf<Long?>(null) }
+    /** One-off snackbar for the events tab (e.g. after creating an event full screen). */
+    var eventsMessage by remember { mutableStateOf<String?>(null) }
+    /** Bumped after an edit on a phone, so the events list shows the new title / date. */
+    var eventsRefreshKey by remember { mutableStateOf(0) }
 
-    // Unfolded (or resized) while on the full-screen attendee list: show it in the
-    // events list-detail instead. The way back (folding) is handled by EventsScreen.
+    // Unfolded (or resized) while on a full-screen attendee list or new-event form: show it
+    // in the events list-detail instead. The way back (folding) is handled by EventsScreen.
     LaunchedEffect(wide) {
         val entry = rootNav.currentBackStackEntry ?: return@LaunchedEffect
-        if (wide && entry.destination.hasRoute<AttendeesRoute>()) {
-            selectedEventId = entry.toRoute<AttendeesRoute>().eventId
-            rootNav.popBackStack()
+        if (!wide) return@LaunchedEffect
+        when {
+            entry.destination.hasRoute<AttendeesRoute>() -> {
+                selectedEventId = entry.toRoute<AttendeesRoute>().eventId
+                rootNav.popBackStack()
+            }
+            entry.destination.hasRoute<CreateEventRoute>() -> {
+                creatingEvent = true
+                rootNav.popBackStack()
+            }
+            // Home → attendees → edit: both become the pane's selection + edit form.
+            entry.destination.hasRoute<EditEventRoute>() -> {
+                val id = entry.toRoute<EditEventRoute>().eventId
+                selectedEventId = id
+                editingEventId = id
+                rootNav.popBackStack<HomeRoute>(inclusive = false)
+            }
         }
     }
 
@@ -141,18 +173,61 @@ fun MainScaffold(container: AppContainer) {
                             onEventClick = { event ->
                                 rootNav.navigate(AttendeesRoute(event.id, event.title, event.croppedBannerUrl))
                             },
+                            creatingEvent = creatingEvent,
+                            onCreatingEventChange = { creatingEvent = it },
+                            onCreateEvent = { rootNav.navigate(CreateEventRoute) },
+                            editingEventId = editingEventId,
+                            onEditingEventChange = { editingEventId = it },
+                            onEditEvent = { rootNav.navigate(EditEventRoute(it)) },
+                            eventsRefreshKey = eventsRefreshKey,
+                            eventsMessage = eventsMessage,
+                            onEventsMessageShown = { eventsMessage = null },
                         )
                     }
                 }
+                composable<CreateEventRoute> {
+                    EventFormScreen(
+                        container = container,
+                        eventId = null,
+                        embedded = false,
+                        onClose = { rootNav.popBackStack() },
+                        onSaved = { title ->
+                            eventsMessage = draftSavedMessage(title)
+                            rootNav.popBackStack()
+                        },
+                    )
+                }
+                composable<EditEventRoute> { entry ->
+                    EventFormScreen(
+                        container = container,
+                        eventId = entry.toRoute<EditEventRoute>().eventId,
+                        embedded = false,
+                        onClose = { rootNav.popBackStack() },
+                        onSaved = { title ->
+                            // The attendee screen below shows the new title and the confirmation.
+                            rootNav.previousBackStackEntry?.savedStateHandle?.apply {
+                                set(EVENT_TITLE_KEY, title)
+                                set(MESSAGE_KEY, changesSavedMessage(title))
+                            }
+                            eventsRefreshKey++
+                            rootNav.popBackStack()
+                        },
+                    )
+                }
                 composable<AttendeesRoute> { entry ->
                     val route = entry.toRoute<AttendeesRoute>()
+                    val title by entry.savedStateHandle.getStateFlow(EVENT_TITLE_KEY, route.eventTitle).collectAsStateWithLifecycle()
+                    val message by entry.savedStateHandle.getStateFlow<String?>(MESSAGE_KEY, null).collectAsStateWithLifecycle()
                     CompositionLocalProvider(LocalRootVisibilityScope provides this) {
                         AttendeesScreen(
                             container = container,
                             eventId = route.eventId,
-                            eventTitle = route.eventTitle,
+                            eventTitle = title,
                             bannerUrl = route.bannerUrl,
                             onBack = { rootNav.popBackStack() },
+                            onEdit = { rootNav.navigate(EditEventRoute(route.eventId)) },
+                            message = message,
+                            onMessageShown = { entry.savedStateHandle[MESSAGE_KEY] = null },
                         )
                     }
                 }
@@ -169,6 +244,15 @@ private fun HomeTabs(
     selectedEventId: Long?,
     onSelectEvent: (Long?) -> Unit,
     onEventClick: (Event) -> Unit,
+    creatingEvent: Boolean,
+    onCreatingEventChange: (Boolean) -> Unit,
+    onCreateEvent: () -> Unit,
+    editingEventId: Long?,
+    onEditingEventChange: (Long?) -> Unit,
+    onEditEvent: (Long) -> Unit,
+    eventsRefreshKey: Int,
+    eventsMessage: String?,
+    onEventsMessageShown: () -> Unit,
 ) {
     val nav = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -275,6 +359,15 @@ private fun HomeTabs(
                         selectedEventId = selectedEventId,
                         onSelectEvent = onSelectEvent,
                         onEventClick = onEventClick,
+                        creatingEvent = creatingEvent,
+                        onCreatingEventChange = onCreatingEventChange,
+                        onCreateEvent = onCreateEvent,
+                        editingEventId = editingEventId,
+                        onEditingEventChange = onEditingEventChange,
+                        onEditEvent = onEditEvent,
+                        refreshKey = eventsRefreshKey,
+                        message = eventsMessage,
+                        onMessageShown = onEventsMessageShown,
                     )
                 }
                 composable<TeamRoute> { TeamScreen(container, wide = wide) }

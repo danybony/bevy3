@@ -8,9 +8,12 @@ import not.really.bevy2.data.model.AuthTokenRequest
 import not.really.bevy2.data.model.Chapter
 import not.really.bevy2.data.model.CheckinEntry
 import not.really.bevy2.data.model.CheckinRequest
+import not.really.bevy2.data.model.CreateEventRequest
 import not.really.bevy2.data.model.CreateTeamMemberRequest
 import not.really.bevy2.data.model.Discovery
 import not.really.bevy2.data.model.Event
+import not.really.bevy2.data.model.EventDetail
+import not.really.bevy2.data.model.EventType
 import not.really.bevy2.data.model.MemberHit
 import not.really.bevy2.data.model.NewAttendee
 import not.really.bevy2.data.model.Role
@@ -26,6 +29,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 import retrofit2.HttpException
 import java.net.URLEncoder
@@ -163,6 +170,15 @@ class BevyRepository(private val store: SessionStore) {
         ).results
     }
 
+    suspend fun eventTypes(): Result<List<EventType>> = runCatching {
+        requireApi().eventTypes(requireChapterId()).results.sortedBy { it.order ?: Int.MAX_VALUE }
+    }
+
+    suspend fun eventTags(): Result<List<String>> = runCatching { requireApi().eventTags().results }
+
+    suspend fun eventDetail(eventId: Long): Result<EventDetail> =
+        runCatching { requireApi().event(eventId, requireChapterId()) }
+
     suspend fun attendees(eventId: Long): Result<List<Attendee>> = runCatching {
         requireApi().attendees(eventId = eventId, chapterId = requireChapterId()).results
     }
@@ -276,6 +292,38 @@ class BevyRepository(private val store: SessionStore) {
             error("$action failed (${resp.code()})" + (detail?.let { ": $it" } ?: ""))
         }
     }
+
+    /**
+     * Creates an event in the active chapter. [build] gets the chapter id; a 400
+     * comes back as the server's field errors ("start_date: Invalid value.").
+     */
+    suspend fun createEvent(build: (chapterId: Long) -> CreateEventRequest): Result<Event> = runCatching {
+        try {
+            requireApi().createEvent(build(requireChapterId()))
+        } catch (e: HttpException) {
+            throw IllegalStateException(e.fieldErrors() ?: "Couldn't create the event (${e.code()})", e)
+        }
+    }
+
+    /** Changes only the fields in [changes] (PATCH); a 400 comes back as the server's field errors. */
+    suspend fun updateEvent(eventId: Long, changes: JsonObject): Result<EventDetail> = runCatching {
+        try {
+            requireApi().updateEvent(eventId, changes)
+        } catch (e: HttpException) {
+            throw IllegalStateException(e.fieldErrors() ?: "Couldn't save the event (${e.code()})", e)
+        }
+    }
+
+    /** DRF validation errors ({"field": ["message"]}) as one line, or null if the body isn't that shape. */
+    private fun HttpException.fieldErrors(): String? = runCatching {
+        val body = response()?.errorBody()?.string() ?: return null
+        val errors = ApiFactory.json.parseToJsonElement(body).jsonObject
+        errors.entries.joinToString("; ") { (field, value) ->
+            val messages = (value as? JsonArray)?.joinToString(" ") { it.jsonPrimitive.content }
+                ?: value.jsonPrimitive.content
+            if (field == "detail" || field == "non_field_errors") messages else "$field: $messages"
+        }.takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     /** Add a chapter team member in a given role (3 = Check-in Staff). */
     suspend fun addTeamMember(userId: Long, roleId: Int, title: String): Result<TeamMember> =

@@ -9,15 +9,19 @@ import not.really.bevy2.data.model.AuthTokenRequest
 import not.really.bevy2.data.model.AuthTokenResponse
 import not.really.bevy2.data.model.Chapter
 import not.really.bevy2.data.model.CheckinRequest
+import not.really.bevy2.data.model.CreateEventRequest
 import not.really.bevy2.data.model.CreateTeamMemberRequest
 import not.really.bevy2.data.model.Discovery
 import not.really.bevy2.data.model.Event
+import not.really.bevy2.data.model.EventDetail
+import not.really.bevy2.data.model.EventType
 import not.really.bevy2.data.model.Paginated
 import not.really.bevy2.data.model.Role
 import not.really.bevy2.data.model.TeamMember
 import not.really.bevy2.data.model.UpdateRoleRequest
 import not.really.bevy2.data.model.MemberHit
 import not.really.bevy2.data.model.UserMe
+import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -82,6 +86,28 @@ interface BevyApi {
         @Query("page_size") pageSize: Int = 50,
         @Query("page") page: Int = 1,
     ): Paginated<Event>
+
+    @POST("event/")
+    suspend fun createEvent(@Body body: CreateEventRequest): Event
+
+    /** The dashboard reads a single event with chapter + event repeated as query params. */
+    @GET("event/{id}/")
+    suspend fun event(
+        @Path("id") eventId: Long,
+        @Query("chapter") chapterId: Long,
+        @Query("event") event: Long = eventId,
+    ): EventDetail
+
+    /** Partial update: only the fields in [changes] are touched. */
+    @PATCH("event/{id}/")
+    suspend fun updateEvent(@Path("id") eventId: Long, @Body changes: JsonObject): EventDetail
+
+    @GET("event_type/")
+    suspend fun eventTypes(@Query("chapter") chapterId: Long): Paginated<EventType>
+
+    /** The fixed tag vocabulary events can use (plain strings). */
+    @GET("event/tag/")
+    suspend fun eventTags(): Paginated<String>
 
     // ---- Attendees ----
     @GET("attendee/")

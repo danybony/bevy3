@@ -54,6 +54,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.MediumExtendedFloatingActionButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -96,7 +104,16 @@ class EventsViewModel(private val repo: BevyRepository) : ViewModel() {
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()
 
-    init { load() }
+    /** `event.add` on the chapter: shows the new-event button. */
+    private val _canCreate = MutableStateFlow(false)
+    val canCreate = _canCreate.asStateFlow()
+
+    init {
+        load()
+        viewModelScope.launch {
+            repo.myPermissions().onSuccess { perms -> _canCreate.value = "add" in perms["event"].orEmpty() }
+        }
+    }
 
     fun load(isRefresh: Boolean = false) {
         if (isRefresh) _refreshing.value = true else _state.value = UiState.Loading
@@ -113,6 +130,11 @@ class EventsViewModel(private val repo: BevyRepository) : ViewModel() {
  * Check-in events. On phones a tap opens the attendee list full screen ([onEventClick]);
  * on large screens ([wide]) it's a list-detail with the attendees of [selectedEventId]
  * next to the list.
+ *
+ * The new-event button opens the form full screen on phones ([onCreateEvent]); on large
+ * screens the form takes the detail pane while [creatingEvent]. Editing works the same
+ * way, from the attendee header: [onEditEvent] on phones, [editingEventId] in the pane.
+ * [refreshKey] changes when an event was created or edited elsewhere.
  */
 @Composable
 fun EventsScreen(
@@ -121,67 +143,144 @@ fun EventsScreen(
     selectedEventId: Long?,
     onSelectEvent: (Long?) -> Unit,
     onEventClick: (Event) -> Unit,
+    creatingEvent: Boolean,
+    onCreatingEventChange: (Boolean) -> Unit,
+    onCreateEvent: () -> Unit,
+    editingEventId: Long?,
+    onEditingEventChange: (Long?) -> Unit,
+    onEditEvent: (Long) -> Unit,
+    refreshKey: Int,
+    message: String?,
+    onMessageShown: () -> Unit,
 ) {
     val vm: EventsViewModel = viewModel(
         factory = viewModelFactory { initializer { EventsViewModel(container.repository) } },
     )
     val state by vm.state.collectAsStateWithLifecycle()
     val refreshing by vm.refreshing.collectAsStateWithLifecycle()
+    val canCreate by vm.canCreate.collectAsStateWithLifecycle()
     val events = (state as? UiState.Success)?.data
     val selected = events?.firstOrNull { it.id == selectedEventId }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    // Folded (or resized down) with an event in the detail pane: carry on in the full-screen attendee list.
+    // Folded (or resized down) with an event in the detail pane: carry on in the full-screen
+    // attendee list, and in its edit form if that was open (the form state is kept).
     LaunchedEffect(wide, selected) {
         if (!wide && selected != null) {
+            val editing = editingEventId == selected.id
             onSelectEvent(null)
+            onEditingEventChange(null)
             onEventClick(selected)
+            if (editing) onEditEvent(selected.id)
+        }
+    }
+    LaunchedEffect(refreshKey) { if (refreshKey > 0) vm.load(isRefresh = true) }
+    // Same for a half-filled new event: it continues full screen (the form state is kept).
+    LaunchedEffect(wide, creatingEvent) {
+        if (!wide && creatingEvent) {
+            onCreatingEventChange(false)
+            onCreateEvent()
+        }
+    }
+    LaunchedEffect(message) {
+        message?.let {
+            onMessageShown()
+            snackbar.showSnackbar(it)
         }
     }
 
+    val showCreateButton = canCreate && events != null && !(wide && creatingEvent)
     val list: @Composable () -> Unit = {
-        when (val s = state) {
-            is UiState.Loading -> FullScreenLoading()
-            is UiState.Error -> FullScreenError(s.message, onRetry = { vm.load() })
-            is UiState.Success -> EventList(
-                events = s.data,
-                selectedId = if (wide) selectedEventId else null,
-                refreshing = refreshing,
-                onRefresh = { vm.load(isRefresh = true) },
-                onEventClick = if (wide) ({ onSelectEvent(it.id) }) else onEventClick,
-            )
+        Box(Modifier.fillMaxSize()) {
+            when (val s = state) {
+                is UiState.Loading -> FullScreenLoading()
+                is UiState.Error -> FullScreenError(s.message, onRetry = { vm.load() })
+                is UiState.Success -> EventList(
+                    events = s.data,
+                    selectedId = if (wide && !creatingEvent) selectedEventId else null,
+                    refreshing = refreshing,
+                    onRefresh = { vm.load(isRefresh = true) },
+                    onEventClick = if (wide) {
+                        { event -> onCreatingEventChange(false); onEditingEventChange(null); onSelectEvent(event.id) }
+                    } else {
+                        onEventClick
+                    },
+                    // Room for the button below the last card.
+                    bottomPadding = if (showCreateButton) 104.dp else 24.dp,
+                )
+            }
+            // In the list itself, so on large screens it stays clear of the detail pane's buttons.
+            if (showCreateButton) {
+                MediumExtendedFloatingActionButton(
+                    onClick = { if (wide) { onEditingEventChange(null); onCreatingEventChange(true) } else onCreateEvent() },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("New event") },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                )
+            }
         }
     }
 
-    if (!wide) {
-        list()
-        return
-    }
-    // Card and pane show the same event side by side, so no shared-element morph here.
-    CompositionLocalProvider(LocalSharedTransitionScope provides null) {
-        ListDetailPanes(
-            list = list,
-            detail = {
-                if (selected == null) {
-                    EmptyState(
-                        title = "Select an event",
-                        message = "Its attendees will show up here.",
-                        icon = Icons.Outlined.TouchApp,
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            if (!wide) {
+                list()
+            } else {
+                // Card and pane show the same event side by side, so no shared-element morph here.
+                CompositionLocalProvider(LocalSharedTransitionScope provides null) {
+                    ListDetailPanes(
+                        list = list,
+                        detail = {
+                            val paneModifier = Modifier.padding(end = 16.dp, top = 8.dp, bottom = 16.dp)
+                            when {
+                                creatingEvent -> EventFormScreen(
+                                    container = container,
+                                    eventId = null,
+                                    embedded = true,
+                                    onClose = { onCreatingEventChange(false) },
+                                    onSaved = { title ->
+                                        onCreatingEventChange(false)
+                                        scope.launch { snackbar.showSnackbar(draftSavedMessage(title)) }
+                                    },
+                                    modifier = paneModifier,
+                                )
+                                selected != null && editingEventId == selected.id -> EventFormScreen(
+                                    container = container,
+                                    eventId = selected.id,
+                                    embedded = true,
+                                    onClose = { onEditingEventChange(null) },
+                                    onSaved = { title ->
+                                        onEditingEventChange(null)
+                                        // New title / date on the card and the attendee header.
+                                        vm.load(isRefresh = true)
+                                        scope.launch { snackbar.showSnackbar(changesSavedMessage(title)) }
+                                    },
+                                    modifier = paneModifier,
+                                )
+                                selected == null -> EmptyState(
+                                    title = "Select an event",
+                                    message = "Its attendees will show up here.",
+                                    icon = Icons.Outlined.TouchApp,
+                                )
+                                // Fresh screen state (header, sheets) per event.
+                                else -> key(selected.id) {
+                                    AttendeesScreen(
+                                        container = container,
+                                        eventId = selected.id,
+                                        eventTitle = selected.title,
+                                        bannerUrl = selected.croppedBannerUrl,
+                                        onBack = null,
+                                        modifier = paneModifier,
+                                        onEdit = { onCreatingEventChange(false); onEditingEventChange(selected.id) },
+                                    )
+                                }
+                            }
+                        },
                     )
-                } else {
-                    // Fresh screen state (header, sheets) per event.
-                    key(selected.id) {
-                        AttendeesScreen(
-                            container = container,
-                            eventId = selected.id,
-                            eventTitle = selected.title,
-                            bannerUrl = selected.croppedBannerUrl,
-                            onBack = null,
-                            modifier = Modifier.padding(end = 16.dp, top = 8.dp, bottom = 16.dp),
-                        )
-                    }
                 }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -193,6 +292,7 @@ private fun EventList(
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onEventClick: (Event) -> Unit,
+    bottomPadding: Dp,
 ) {
     PullToRefreshBox(
         isRefreshing = refreshing,
@@ -201,7 +301,7 @@ private fun EventList(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (events.isEmpty()) {

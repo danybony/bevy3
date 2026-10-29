@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -114,7 +115,8 @@ import not.really.bevy2.ui.theme.ExpressiveShapes
 /**
  * Attendees of one event. [onBack] is null when shown as the detail pane of the
  * events list-detail (large screens): no back button, no status-bar inset, and
- * rounded top corners on the header.
+ * rounded top corners on the header. [onEdit] opens the event form (shown with
+ * the `event:change` permission); [message] is a one-off snackbar, e.g. after an edit.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -125,6 +127,9 @@ fun AttendeesScreen(
     bannerUrl: String?,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onEdit: (() -> Unit)? = null,
+    message: String? = null,
+    onMessageShown: () -> Unit = {},
 ) {
     val vm: AttendeesViewModel = viewModel(
         key = "attendees-$eventId",
@@ -137,6 +142,13 @@ fun AttendeesScreen(
 
     // Close the add form after each successful add.
     LaunchedEffect(state.addedCount) { if (state.addedCount > 0) addingAttendee = false }
+
+    LaunchedEffect(message) {
+        message?.let {
+            onMessageShown()
+            snackbar.showSnackbar(it)
+        }
+    }
 
     LaunchedEffect(state.lastMessage) {
         state.lastMessage?.let {
@@ -152,6 +164,7 @@ fun AttendeesScreen(
         state = state,
         snackbar = snackbar,
         onBack = onBack,
+        onEdit = onEdit?.takeIf { state.canEdit },
         onScan = { scanning = true },
         onAdd = { vm.clearAddError(); addingAttendee = true },
         onQueryChange = vm::onQueryChange,
@@ -207,6 +220,7 @@ private fun AttendeesLayout(
     state: AttendeesUiState,
     snackbar: SnackbarHostState,
     onBack: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
     onScan: () -> Unit,
     onAdd: () -> Unit,
     onQueryChange: (String) -> Unit,
@@ -284,6 +298,7 @@ private fun AttendeesLayout(
                     checkedIn = state.checkedInCount,
                     total = state.all.size,
                     onBack = onBack,
+                    onEdit = onEdit,
                 )
                 Box(Modifier.fillMaxSize()) {
                     when {
@@ -402,6 +417,7 @@ private fun EventHero(
     checkedIn: Int,
     total: Int,
     onBack: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
 ) {
     val bottomCorner = lerp(32.dp, 20.dp, collapse)
     // Full-bleed on its own screen; a rounded card top as a pane.
@@ -465,6 +481,19 @@ private fun EventHero(
                 modifier = Modifier.statusBarsPadding().padding(8.dp),
             ) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
+        }
+        // Fades out as the header collapses: the check-in count takes that corner.
+        if (onEdit != null && collapse < 0.5f) {
+            FilledTonalIconButton(
+                onClick = onEdit,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .then(if (onBack != null) Modifier.statusBarsPadding() else Modifier)
+                    .padding(8.dp)
+                    .graphicsLayer { alpha = 1f - collapse * 2 },
+            ) {
+                Icon(Icons.Outlined.Edit, contentDescription = "Edit event")
             }
         }
         Text(
