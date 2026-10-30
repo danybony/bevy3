@@ -1,5 +1,8 @@
 package not.really.bevy2.ui.events
 
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import not.really.bevy2.R
@@ -110,14 +113,16 @@ class EventsViewModel(private val repo: BevyRepository) : ViewModel() {
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()
 
-    /** `event.add` on the chapter: shows the new-event button. */
-    private val _canCreate = MutableStateFlow(false)
-    val canCreate = _canCreate.asStateFlow()
+    private val serverCanCreate = MutableStateFlow(false)
+
+    /** The role allows it and the chapter grants `event.add`: shows the new-event button. */
+    val canCreate = combine(repo.chapterRole, serverCanCreate) { role, server -> role?.canManageEvents == true && server }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {
         load()
         viewModelScope.launch {
-            repo.myPermissions().onSuccess { perms -> _canCreate.value = "add" in perms["event"].orEmpty() }
+            repo.myPermissions().onSuccess { perms -> serverCanCreate.value = "add" in perms["event"].orEmpty() }
         }
     }
 

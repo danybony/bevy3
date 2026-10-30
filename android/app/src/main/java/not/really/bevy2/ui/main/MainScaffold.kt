@@ -1,5 +1,8 @@
 package not.really.bevy2.ui.main
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.annotation.StringRes
 import not.really.bevy2.ui.common.UiText
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -124,6 +127,23 @@ fun MainScaffold(container: AppContainer) {
     var eventsMessage by remember { mutableStateOf<UiText?>(null) }
     /** Bumped after an edit on a phone, so the events list shows the new title / date. */
     var eventsRefreshKey by remember { mutableStateOf(0) }
+    val role by container.repository.chapterRole.collectAsStateWithLifecycle()
+    val chapter by container.repository.activeChapter.collectAsStateWithLifecycle()
+
+    // The role can change after sign-in, so re-read it whenever the app comes back. Here at
+    // the root because full-screen destinations replace the tabs.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, chapter?.id) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { container.repository.refreshChapterRole() }
+    }
+    // The role can change while the app is in use: close any event form it no longer allows.
+    LaunchedEffect(role) {
+        if (role?.canManageEvents != false) return@LaunchedEffect
+        creatingEvent = false
+        editingEventId = null
+        val destination = rootNav.currentBackStackEntry?.destination ?: return@LaunchedEffect
+        if (destination.hasRoute<CreateEventRoute>() || destination.hasRoute<EditEventRoute>()) rootNav.popBackStack()
+    }
 
     // Unfolded (or resized) while on a full-screen attendee list or new-event form: show it
     // in the events list-detail instead. The way back (folding) is handled by EventsScreen.
@@ -262,20 +282,33 @@ private fun HomeTabs(
     val chapterInfo by container.repository.chapterInfo.collectAsStateWithLifecycle()
     // Chapter details (logo) for the top bar; failures just keep the initials.
     LaunchedEffect(chapter?.id) { if (chapter != null) container.repository.chapter() }
+    val role by container.repository.chapterRole.collectAsStateWithLifecycle()
+    // Until the role is known, only what every role can see.
+    val seesAllTabs = role?.seesAllTabs == true
 
-    val tabs = listOf(
-        TopDest(Icons.AutoMirrored.Outlined.EventNote, Icons.AutoMirrored.Filled.EventNote, R.string.tab_events, EventsRoute, EventsRoute::class.qualifiedName!!),
-        TopDest(Icons.Outlined.Groups, Icons.Filled.Groups, R.string.tab_team, TeamRoute, TeamRoute::class.qualifiedName!!),
-        TopDest(Icons.Outlined.Insights, Icons.Filled.Insights, R.string.tab_stats, StatsRoute, StatsRoute::class.qualifiedName!!),
-    )
+    val eventsTab = TopDest(Icons.AutoMirrored.Outlined.EventNote, Icons.AutoMirrored.Filled.EventNote, R.string.tab_events, EventsRoute, EventsRoute::class.qualifiedName!!)
+    val tabs = if (seesAllTabs) {
+        listOf(
+            eventsTab,
+            TopDest(Icons.Outlined.Groups, Icons.Filled.Groups, R.string.tab_team, TeamRoute, TeamRoute::class.qualifiedName!!),
+            TopDest(Icons.Outlined.Insights, Icons.Filled.Insights, R.string.tab_stats, StatsRoute, StatsRoute::class.qualifiedName!!),
+        )
+    } else {
+        listOf(eventsTab)
+    }
 
     val backStack by nav.currentBackStackEntryAsState()
     val currentDest = backStack?.destination
     val currentTab = tabs.firstOrNull { tab -> currentDest?.hierarchy?.any { it.route == tab.routeName } == true } ?: tabs.first()
+    // Left on a tab the role no longer includes (restored state, or the role just changed).
+    val onHiddenTab = currentDest != null && !seesAllTabs && !currentDest.hasRoute<EventsRoute>()
+    LaunchedEffect(onHiddenTab) { if (onHiddenTab) nav.popBackStack<EventsRoute>(inclusive = false) }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     // Phones and foldables keep the bottom bar; expanded windows get a rail on the start side.
     val rail = isExpandedLayout()
+    // With a single tab there's nothing to switch to.
+    val showTabs = tabs.size > 1
     val onTabClick = { tab: TopDest ->
         nav.navigate(tab.route) {
             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
@@ -285,7 +318,7 @@ private fun HomeTabs(
     }
 
     Row {
-        if (rail) {
+        if (rail && showTabs) {
             WideNavigationRail {
                 tabs.forEach { tab ->
                     val selected = tab == currentTab
@@ -303,7 +336,7 @@ private fun HomeTabs(
             modifier = Modifier
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 // The rail already pads for the start inset.
-                .then(if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier),
+                .then(if (rail && showTabs) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier),
             topBar = {
                 MediumFlexibleTopAppBar(
                     title = { Text(stringResource(currentTab.label)) },
@@ -327,7 +360,7 @@ private fun HomeTabs(
                 )
             },
             bottomBar = {
-                if (!rail) {
+                if (!rail && showTabs) {
                     ShortNavigationBar {
                         tabs.forEach { tab ->
                             val selected = tab == currentTab
@@ -372,8 +405,8 @@ private fun HomeTabs(
                         onMessageShown = onEventsMessageShown,
                     )
                 }
-                composable<TeamRoute> { TeamScreen(container, wide = wide) }
-                composable<StatsRoute> { StatsScreen(container, expanded = rail) }
+                composable<TeamRoute> { if (seesAllTabs) TeamScreen(container, wide = wide) }
+                composable<StatsRoute> { if (seesAllTabs) StatsScreen(container, expanded = rail) }
             }
         }
     }

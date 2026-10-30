@@ -1,5 +1,6 @@
 package not.really.bevy2.ui.team
 
+import kotlinx.coroutines.flow.combine
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import not.really.bevy2.data.BevyRepository
@@ -46,13 +47,26 @@ class TeamViewModel(private val repo: BevyRepository) : ViewModel() {
     private val _state = MutableStateFlow(TeamUiState())
     val state = _state.asStateFlow()
 
-    init { load() }
+    private val teamPerms = MutableStateFlow(emptySet<String>())
+
+    init {
+        load()
+        // Managing the team takes both the role and the chapter's permissions.
+        viewModelScope.launch {
+            combine(repo.chapterRole, teamPerms) { role, perms -> if (role?.canManageTeam == true) perms else emptySet() }
+                .collect { allowed ->
+                    _state.update {
+                        it.copy(canAdd = "add" in allowed, canChange = "change" in allowed, canDelete = "delete" in allowed)
+                    }
+                }
+        }
+    }
 
     fun load() {
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             val perms = repo.myPermissions().getOrDefault(emptyMap())
-            val teamPerms = perms["chapterteam"].orEmpty().toSet()
+            teamPerms.value = perms["chapterteam"].orEmpty().toSet()
             val roles = repo.roles().getOrDefault(emptyList())
             repo.team()
                 .onSuccess { members ->
@@ -61,9 +75,6 @@ class TeamViewModel(private val repo: BevyRepository) : ViewModel() {
                             loading = false,
                             members = members.sortedBy { m -> m.role.id },
                             roles = roles,
-                            canAdd = "add" in teamPerms,
-                            canChange = "change" in teamPerms,
-                            canDelete = "delete" in teamPerms,
                         )
                     }
                 }

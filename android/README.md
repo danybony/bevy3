@@ -18,7 +18,15 @@ endpoint map) and adds the features the old app lacked.
 | **Statistics** (new) | Chapter KPIs, event pipeline, active months, past-events attendance | `chapter/{id}/`, `event/` `status_counter`, `event/?status=Completed` |
 
 Screens and actions are gated on `chapter/{id}/my-permission/` (e.g.
-`attendee.checkin`, `attendee.add`, `chapterteam.add/change/delete`).
+`attendee.checkin`, `attendee.add`, `chapterteam.add/change/delete`) and, on top
+of that, on the user's role on the chapter (`data/ChapterRole.kt`, read from
+`user/me/` and refreshed each time the app resumes):
+
+| Role | Tabs | Events | Team | Check-in + add attendees |
+|------|------|--------|------|--------------------------|
+| Organizer | All | Create, edit | Add, change, remove | Yes |
+| Team Member | All | View | View | Yes |
+| Check-in Staff, or any other role | Events only, no navigation bar | View | – | Yes |
 
 ## Architecture
 

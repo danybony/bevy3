@@ -25,6 +25,8 @@ data class Session(
     val communityUrl: String,
     val chapterId: Long,
     val chapterTitle: String,
+    /** Last known role on the chapter, so the right tabs show at launch. Null until first known. */
+    val role: ChapterRole? = null,
 )
 
 class SessionStore(private val context: Context) {
@@ -35,6 +37,7 @@ class SessionStore(private val context: Context) {
         val COMMUNITY_URL = stringPreferencesKey("community_url")
         val CHAPTER_ID = longPreferencesKey("chapter_id")
         val CHAPTER_TITLE = stringPreferencesKey("chapter_title")
+        val ROLE = stringPreferencesKey("chapter_role")
     }
 
     val session: Flow<Session?> = context.dataStore.data.map { p ->
@@ -46,6 +49,7 @@ class SessionStore(private val context: Context) {
             communityUrl = p[Keys.COMMUNITY_URL].orEmpty(),
             chapterId = p[Keys.CHAPTER_ID] ?: -1L,
             chapterTitle = p[Keys.CHAPTER_TITLE].orEmpty(),
+            role = ChapterRole.entries.firstOrNull { it.name == p[Keys.ROLE] },
         )
     }
 
@@ -56,6 +60,7 @@ class SessionStore(private val context: Context) {
             p[Keys.COMMUNITY_URL] = session.communityUrl
             p[Keys.CHAPTER_ID] = session.chapterId
             p[Keys.CHAPTER_TITLE] = session.chapterTitle
+            if (session.role != null) p[Keys.ROLE] = session.role.name else p.remove(Keys.ROLE)
         }
     }
 
@@ -63,7 +68,12 @@ class SessionStore(private val context: Context) {
         context.dataStore.edit { p ->
             p[Keys.CHAPTER_ID] = chapterId
             p[Keys.CHAPTER_TITLE] = chapterTitle
+            p.remove(Keys.ROLE)
         }
+    }
+
+    suspend fun updateRole(role: ChapterRole) {
+        context.dataStore.edit { p -> p[Keys.ROLE] = role.name }
     }
 
     suspend fun clear() {

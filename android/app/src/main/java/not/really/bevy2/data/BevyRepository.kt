@@ -58,6 +58,10 @@ class BevyRepository(private val store: SessionStore) {
     /** Last loaded details of the active chapter (logo, banner, location …), shared by screens. */
     val chapterInfo = _chapterInfo.asStateFlow()
 
+    private val _chapterRole = MutableStateFlow<ChapterRole?>(null)
+    /** The user's role on the active chapter; null until known, which screens treat as least access. */
+    val chapterRole = _chapterRole.asStateFlow()
+
     data class ChapterContext(val id: Long, val title: String)
 
     /** Member-search settings; fetched lazily, reset when the session or chapter changes. */
@@ -77,6 +81,7 @@ class BevyRepository(private val store: SessionStore) {
         _activeChapter.value = session
             ?.takeIf { it.chapterId > 0 }
             ?.let { ChapterContext(it.chapterId, it.chapterTitle) }
+        _chapterRole.value = session?.role
         _authState.value = session
     }
 
@@ -131,6 +136,7 @@ class BevyRepository(private val store: SessionStore) {
             communityUrl = communityUrl,
             chapterId = membership.chapter.id,
             chapterTitle = membership.chapter.title,
+            role = ChapterRole.forChapter(me.chapterTeams, membership.chapter.id),
         )
         store.save(session)
         bind(session)
@@ -140,7 +146,8 @@ class BevyRepository(private val store: SessionStore) {
     suspend fun selectChapter(id: Long, title: String) {
         store.updateChapter(id, title)
         _activeChapter.value = ChapterContext(id, title)
-        current = current?.copy(chapterId = id, chapterTitle = title)
+        current = current?.copy(chapterId = id, chapterTitle = title, role = null)
+        _chapterRole.value = null
         memberSearch = null
         _chapterInfo.value = null
     }
@@ -153,6 +160,21 @@ class BevyRepository(private val store: SessionStore) {
     // ---- Reads ----
 
     suspend fun me(): Result<UserMe> = runCatching { requireApi().me() }
+
+    /**
+     * Re-reads the role from `user/me/`, since it can change after sign-in. On failure
+     * (e.g. offline) the last known role stays.
+     */
+    suspend fun refreshChapterRole() {
+        val session = current ?: return
+        val me = me().getOrNull() ?: return
+        // Signed out or switched chapter while the request was running.
+        if (current?.token != session.token || current?.chapterId != session.chapterId) return
+        val role = ChapterRole.forChapter(me.chapterTeams, session.chapterId)
+        current = current?.copy(role = role)
+        _chapterRole.value = role
+        store.updateRole(role)
+    }
 
     suspend fun myPermissions(): Result<Map<String, List<String>>> =
         runCatching { requireApi().myPermissions(requireChapterId()) }

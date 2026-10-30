@@ -27,7 +27,7 @@ data class AttendeesUiState(
     val pendingUndo: Attendee? = null,
     /** Chapter permission `attendee:add` (assumed true if permissions can't be loaded). */
     val canAdd: Boolean = false,
-    /** Chapter permission `event:change`: shows the edit button. */
+    /** The role allows it and the chapter grants `event:change`: shows the edit button. */
     val canEdit: Boolean = false,
     /** Add-attendee request in flight. */
     val adding: Boolean = false,
@@ -56,12 +56,11 @@ class AttendeesViewModel(
         load()
         viewModelScope.launch {
             val perms = repo.myPermissions().getOrNull()
-            _state.update {
-                it.copy(
-                    canAdd = perms?.get("attendee")?.contains("add") ?: true,
-                    // Unlike adding attendees, editing isn't offered when permissions are unknown.
-                    canEdit = perms?.get("event")?.contains("change") == true,
-                )
+            _state.update { it.copy(canAdd = perms?.get("attendee")?.contains("add") ?: true) }
+            // Unlike adding attendees, editing isn't offered when permissions are unknown.
+            val serverCanEdit = perms?.get("event")?.contains("change") == true
+            repo.chapterRole.collect { role ->
+                _state.update { it.copy(canEdit = role?.canManageEvents == true && serverCanEdit) }
             }
         }
     }
