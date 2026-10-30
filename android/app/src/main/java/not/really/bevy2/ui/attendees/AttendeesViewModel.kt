@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import not.really.bevy2.data.BevyRepository
 import not.really.bevy2.data.model.Attendee
 import not.really.bevy2.data.model.NewAttendee
-import not.really.bevy2.ui.common.toUserMessage
+import not.really.bevy2.R
+import not.really.bevy2.ui.common.UiText
+import not.really.bevy2.ui.common.toUiText
+import not.really.bevy2.ui.common.uiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -15,11 +18,11 @@ data class AttendeesUiState(
     val loading: Boolean = true,
     /** Pull-to-refresh in progress; the current list stays on screen. */
     val refreshing: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
     val all: List<Attendee> = emptyList(),
     val query: String = "",
     val submittingIds: Set<Long> = emptySet(),
-    val lastMessage: String? = null,
+    val lastMessage: UiText? = null,
     /** Checked-in attendee awaiting confirmation to undo their check-in. */
     val pendingUndo: Attendee? = null,
     /** Chapter permission `attendee:add` (assumed true if permissions can't be loaded). */
@@ -29,7 +32,7 @@ data class AttendeesUiState(
     /** Add-attendee request in flight. */
     val adding: Boolean = false,
     /** Server error from the last add, shown inside the form. */
-    val addError: String? = null,
+    val addError: UiText? = null,
     /** Increments on each successful add, so the form knows to close. */
     val addedCount: Int = 0,
 ) {
@@ -68,7 +71,7 @@ class AttendeesViewModel(
         viewModelScope.launch {
             repo.attendees(eventId)
                 .onSuccess { list -> _state.update { it.copy(loading = false, all = list) } }
-                .onFailure { e -> _state.update { it.copy(loading = false, error = e.toUserMessage()) } }
+                .onFailure { e -> _state.update { it.copy(loading = false, error = e.toUiText()) } }
         }
     }
 
@@ -79,7 +82,7 @@ class AttendeesViewModel(
         viewModelScope.launch {
             repo.attendees(eventId)
                 .onSuccess { list -> _state.update { it.copy(refreshing = false, all = list, error = null) } }
-                .onFailure { e -> _state.update { it.copy(refreshing = false, lastMessage = e.toUserMessage()) } }
+                .onFailure { e -> _state.update { it.copy(refreshing = false, lastMessage = e.toUiText()) } }
         }
     }
 
@@ -94,7 +97,7 @@ class AttendeesViewModel(
         viewModelScope.launch {
             repo.addAttendee(eventId, attendee)
                 .onFailure { e ->
-                    _state.update { it.copy(adding = false, addError = e.toUserMessage()) }
+                    _state.update { it.copy(adding = false, addError = e.toUiText()) }
                     return@launch
                 }
             val list = repo.attendees(eventId).getOrNull()
@@ -103,7 +106,7 @@ class AttendeesViewModel(
                     adding = false,
                     addedCount = it.addedCount + 1,
                     all = list ?: it.all,
-                    lastMessage = "${attendee.firstName} ${attendee.lastName} added",
+                    lastMessage = uiText(R.string.attendees_added, "${attendee.firstName} ${attendee.lastName}"),
                 )
             }
             if (checkInNow) {
@@ -111,7 +114,7 @@ class AttendeesViewModel(
                 if (added != null) {
                     submit(added.id, checkedIn = true)
                 } else {
-                    _state.update { it.copy(lastMessage = "Added, but couldn't find them to check in. Pull to refresh.") }
+                    _state.update { it.copy(lastMessage = uiText(R.string.attendees_added_not_found)) }
                 }
             }
         }
@@ -147,7 +150,7 @@ class AttendeesViewModel(
             2 -> {
                 val evt = parts[0].toLongOrNull()
                 if (evt != null && evt != eventId) {
-                    _state.update { it.copy(lastMessage = "QR is for a different event") }
+                    _state.update { it.copy(lastMessage = uiText(R.string.attendees_qr_other_event)) }
                     return
                 }
                 parts[1].toLongOrNull()
@@ -155,11 +158,11 @@ class AttendeesViewModel(
             else -> null
         }
         if (attendeeId == null) {
-            _state.update { it.copy(lastMessage = "Unrecognized QR code") }
+            _state.update { it.copy(lastMessage = uiText(R.string.attendees_qr_unrecognized)) }
             return
         }
         if (_state.value.all.none { it.id == attendeeId }) {
-            _state.update { it.copy(lastMessage = "Attendee not found for this event") }
+            _state.update { it.copy(lastMessage = uiText(R.string.attendees_qr_not_found)) }
             return
         }
         submit(attendeeId, checkedIn = true)
@@ -174,13 +177,13 @@ class AttendeesViewModel(
                         st.copy(
                             submittingIds = st.submittingIds - attendeeId,
                             all = st.all.map { if (it.id == attendeeId) it.copy(isCheckedIn = checkedIn) else it },
-                            lastMessage = if (checkedIn) "Checked in" else "Check-in cancelled",
+                            lastMessage = uiText(if (checkedIn) R.string.attendees_checkin_done else R.string.attendees_checkin_cancelled),
                         )
                     }
                 }
                 .onFailure { e ->
                     _state.update {
-                        it.copy(submittingIds = it.submittingIds - attendeeId, lastMessage = e.toUserMessage())
+                        it.copy(submittingIds = it.submittingIds - attendeeId, lastMessage = e.toUiText())
                     }
                 }
         }

@@ -1,5 +1,8 @@
 package not.really.bevy2.ui.team
 
+import androidx.compose.ui.res.stringResource
+import not.really.bevy2.R
+import not.really.bevy2.ui.common.asString
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -121,7 +124,7 @@ fun AddTeamMemberDialog(
     val form = rememberAddMemberFormState()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add team member") },
+        title = { Text(stringResource(R.string.team_add_title)) },
         text = {
             AddTeamMemberFields(
                 form = form,
@@ -136,9 +139,9 @@ fun AddTeamMemberDialog(
             TextButton(
                 enabled = !working && form.canSubmit,
                 onClick = { form.userId.toLongOrNull()?.let { onConfirm(it, form.title, form.roleId) } },
-            ) { Text("Add") }
+            ) { Text(stringResource(R.string.team_add)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -179,7 +182,7 @@ fun AddTeamMemberPane(
                         shape = ExpressiveShapes.Cookie,
                     )
                     Spacer(Modifier.width(16.dp))
-                    Text("Add team member", style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.team_add_title), style = MaterialTheme.typography.headlineSmall)
                 }
                 AddTeamMemberFields(
                     form = form,
@@ -192,7 +195,7 @@ fun AddTeamMemberPane(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    TextButton(onClick = clear) { Text("Clear") }
+                    TextButton(onClick = clear) { Text(stringResource(R.string.team_clear)) }
                     Button(
                         enabled = !working && form.canSubmit,
                         shapes = ButtonDefaults.shapes(),
@@ -200,7 +203,7 @@ fun AddTeamMemberPane(
                             form.userId.toLongOrNull()?.let { onConfirm(it, form.title, form.roleId) }
                             clear()
                         },
-                    ) { Text("Add") }
+                    ) { Text(stringResource(R.string.team_add)) }
                 }
             }
         }
@@ -257,8 +260,8 @@ private fun AddTeamMemberFields(
         OutlinedTextField(
             value = form.userId,
             onValueChange = { form.userId = it.filter(Char::isDigit) },
-            label = { Text("Bevy user ID") },
-            supportingText = { Text("Filled in when you pick someone above") },
+            label = { Text(stringResource(R.string.team_user_id)) },
+            supportingText = { Text(stringResource(R.string.team_user_id_hint)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
@@ -266,7 +269,7 @@ private fun AddTeamMemberFields(
         OutlinedTextField(
             value = form.title,
             onValueChange = { form.title = it },
-            label = { Text("Title (e.g. Volunteer)") },
+            label = { Text(stringResource(R.string.team_member_title)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -278,7 +281,7 @@ private fun AddTeamMemberFields(
                 value = selectedRoleName,
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Role") },
+                label = { Text(stringResource(R.string.team_role)) },
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = roleMenuOpen) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -297,7 +300,7 @@ private fun AddTeamMemberFields(
             }
         }
         Text(
-            "Check-in Staff can scan and check in attendees only.",
+            stringResource(R.string.team_checkin_staff_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -310,14 +313,14 @@ private fun MemberSearchField(search: MemberSearchState, onSearchQuery: (String)
     OutlinedTextField(
         value = search.query,
         onValueChange = onSearchQuery,
-        label = { Text("Name") },
-        placeholder = { Text("Search community members") },
+        label = { Text(stringResource(R.string.team_search_name)) },
+        placeholder = { Text(stringResource(R.string.team_search_hint)) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {
             when {
                 search.searching -> LoadingIndicator(Modifier.size(28.dp))
                 search.query.isNotEmpty() -> IconButton(onClick = { onSearchQuery("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.team_search_clear))
                 }
             }
         },
@@ -331,8 +334,8 @@ private fun MemberSearchField(search: MemberSearchState, onSearchQuery: (String)
 private fun MemberResults(search: MemberSearchState, onPickMember: (MemberHit) -> Unit) {
     val hits = search.results.filter { it.userId != null }
     val message = when {
-        search.error != null -> search.error
-        !search.searching && search.query.trim().length >= 2 && hits.isEmpty() -> "No members found"
+        search.error != null -> search.error.asString()
+        !search.searching && search.query.trim().length >= 2 && hits.isEmpty() -> stringResource(R.string.team_search_empty)
         else -> null
     }
     if (message != null) {

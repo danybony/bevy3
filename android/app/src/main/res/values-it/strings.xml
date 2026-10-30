@@ -1,0 +1,212 @@
+<resources>
+    <!-- Common -->
+    <string name="action_retry">Riprova</string>
+    <string name="action_cancel">Annulla</string>
+    <string name="action_ok">OK</string>
+    <string name="action_back">Indietro</string>
+    <string name="error_generic">Qualcosa è andato storto. Riprova.</string>
+    <string name="error_network">Impossibile raggiungere Bevy. Controlla la connessione e riprova.</string>
+    <string name="error_load_title">Impossibile caricare i contenuti</string>
+    <string name="chapter_logo_description">Logo di %1$s</string>
+    <string name="checked_in_of">" / %1$d presenti"</string>
+
+    <!-- Stati degli eventi -->
+    <string name="event_status_live">In corso</string>
+    <string name="event_status_published">Pubblicato</string>
+    <string name="event_status_pending">In attesa</string>
+    <string name="event_status_draft">Bozza</string>
+    <string name="event_status_completed">Concluso</string>
+    <string name="event_status_canceled">Annullato</string>
+
+    <!-- Principale -->
+    <string name="tab_events">Eventi</string>
+    <string name="tab_team">Team</string>
+    <string name="tab_stats">Statistiche</string>
+    <string name="sign_out">Esci</string>
+
+    <!-- Accesso -->
+    <string name="login_tagline">Check-in, gestione del team e com\'è andato ogni evento.</string>
+    <string name="login_domain">Dominio della community</string>
+    <string name="login_domain_hint">es. gdg.community.dev</string>
+    <string name="login_continue">Continua</string>
+    <string name="login_continue_with">Continua con %1$s</string>
+    <string name="login_other_community">Usa un\'altra community</string>
+    <string name="login_password_title">Oppure accedi con una password</string>
+    <string name="login_username">Email / nome utente</string>
+    <string name="login_password">Password</string>
+    <string name="login_sign_in">Accedi</string>
+    <string name="login_community_not_found">Community non trovata: %1$s</string>
+
+    <!-- Eventi -->
+    <string name="events_new">Nuovo evento</string>
+    <string name="events_select_title">Seleziona un evento</string>
+    <string name="events_select_message">Qui vedrai i suoi partecipanti.</string>
+    <string name="events_empty_title">Nessun evento per il check-in</string>
+    <string name="events_empty_message">Qui compariranno gli eventi aperti al check-in.</string>
+    <string name="events_virtual">Online</string>
+    <string name="events_check_in_attendees">Fai il check-in</string>
+
+    <!-- Partecipanti -->
+    <string name="attendees_cancel_checkin_title">Annullare il check-in?</string>
+    <string name="attendees_cancel_checkin_text">%1$s risulterà di nuovo non presente.</string>
+    <string name="attendees_cancel_checkin_confirm">Annulla check-in</string>
+    <string name="attendees_keep">Mantieni</string>
+    <string name="attendees_add">Aggiungi partecipante</string>
+    <string name="attendees_scan_ticket">Scansiona biglietto</string>
+    <string name="attendees_search">Cerca partecipanti</string>
+    <string name="attendees_empty">Ancora nessun partecipante</string>
+    <string name="attendees_no_matches">Nessun risultato</string>
+    <string name="attendees_nobody_matches">Nessuno corrisponde a “%1$s”.</string>
+    <string name="attendees_edit_event">Modifica evento</string>
+    <string name="attendees_checked_in">Presente</string>
+    <string name="attendees_not_checked_in">Non presente</string>
+    <string name="attendees_added">Aggiunto: %1$s</string>
+    <string name="attendees_added_not_found">Aggiunto, ma non trovato per il check-in. Trascina in basso per aggiornare.</string>
+    <string name="attendees_qr_other_event">Il QR è di un altro evento</string>
+    <string name="attendees_qr_unrecognized">Codice QR non riconosciuto</string>
+    <string name="attendees_qr_not_found">Partecipante non trovato per questo evento</string>
+    <string name="attendees_checkin_done">Check-in effettuato</string>
+    <string name="attendees_checkin_cancelled">Check-in annullato</string>
+
+    <!-- Aggiungi partecipante -->
+    <string name="add_attendee_first_name">Nome</string>
+    <string name="add_attendee_last_name">Cognome</string>
+    <string name="add_attendee_email">Email</string>
+    <string name="add_attendee_email_invalid">Inserisci un\'email valida</string>
+    <string name="add_attendee_title">Ruolo (facoltativo)</string>
+    <string name="add_attendee_company">Azienda (facoltativo)</string>
+    <string name="add_attendee_check_in_now">Check-in subito</string>
+    <string name="add_attendee_check_in_now_hint">Segna la persona come presente appena aggiunta</string>
+    <string name="add_attendee_add_and_check_in">Aggiungi e fai il check-in</string>
+
+    <!-- Scanner QR -->
+    <string name="scanner_title">Scansiona il QR del partecipante</string>
+    <string name="scanner_hint">Inquadra il codice QR del partecipante.</string>
+    <string name="scanner_permission">Per fare il check-in con il QR serve l\'accesso alla fotocamera.</string>
+    <string name="scanner_grant">Consenti l\'accesso alla fotocamera</string>
+
+    <!-- Team -->
+    <string name="team_add_member">Aggiungi membro</string>
+    <string name="team_empty">Ancora nessun membro nel team</string>
+    <string name="team_manage">Gestisci</string>
+    <string name="team_make_checkin_staff">Rendi Check-in Staff</string>
+    <string name="team_set_role">Imposta ruolo: %1$s</string>
+    <string name="team_remove">Rimuovi dal team</string>
+    <string name="team_added">Aggiunto al team</string>
+    <string name="team_role_updated">Ruolo aggiornato</string>
+    <string name="team_removed">Rimosso dal team</string>
+    <string name="team_add_title">Aggiungi un membro al team</string>
+    <string name="team_add">Aggiungi</string>
+    <string name="team_clear">Svuota</string>
+    <string name="team_user_id">ID utente Bevy</string>
+    <string name="team_user_id_hint">Si compila quando scegli una persona qui sopra</string>
+    <string name="team_member_title">Titolo (es. Volontario)</string>
+    <string name="team_role">Ruolo</string>
+    <string name="team_checkin_staff_hint">Il Check-in Staff può solo scansionare e fare il check-in dei partecipanti.</string>
+    <string name="team_search_name">Nome</string>
+    <string name="team_search_hint">Cerca tra i membri della community</string>
+    <string name="team_search_clear">Cancella la ricerca</string>
+    <string name="team_search_empty">Nessun membro trovato</string>
+
+    <!-- Statistiche -->
+    <string name="stats_upcoming_events">Eventi in programma</string>
+    <string name="stats_events_held">Eventi svolti</string>
+    <string name="stats_tickets_sold">Biglietti venduti</string>
+    <string name="stats_avg_checkins">Media presenze</string>
+    <string name="stats_pipeline">Stato degli eventi</string>
+    <string name="stats_past_attendance">Partecipazione agli eventi passati</string>
+    <plurals name="stats_past_attendance_subtitle">
+        <item quantity="one">Iscritti e presenti · ultimo evento concluso</item>
+        <item quantity="other">Iscritti e presenti · ultimi %1$d eventi conclusi</item>
+    </plurals>
+    <string name="stats_past_error">Impossibile caricare gli eventi passati: %1$s</string>
+    <string name="stats_no_completed">Ancora nessun evento concluso.</string>
+    <string name="stats_community">Community</string>
+    <string name="stats_members">membri</string>
+    <plurals name="stats_of_months">
+        <item quantity="one">" su %1$d mese"</item>
+        <item quantity="other">" su %1$d mesi"</item>
+    </plurals>
+    <string name="stats_had_event">con almeno un evento</string>
+    <string name="stats_show_up">presenze</string>
+    <string name="stats_registered">iscritti</string>
+    <string name="stats_checked_in">presenti</string>
+    <string name="stats_events_with_data">eventi con dati</string>
+    <string name="stats_no_attendance">Nessun dato sulle presenze</string>
+
+    <!-- Form evento -->
+    <string name="form_new_title">Nuovo evento</string>
+    <string name="form_edit_title">Modifica evento</string>
+    <string name="form_discard">Scarta</string>
+    <string name="form_save_draft">Salva bozza</string>
+    <string name="form_save">Salva</string>
+    <string name="form_load_types_error">Impossibile caricare i tipi di evento</string>
+    <string name="form_load_event_error">Impossibile caricare l\'evento</string>
+    <string name="form_notice_draft">Viene salvato come bozza: nessuno riceve notifiche finché non lo pubblichi dalla dashboard di Bevy.</string>
+    <string name="form_notice_edit">Le modifiche compaiono sulla pagina dell\'evento appena salvi.</string>
+    <string name="form_save_error">Salvataggio non riuscito: %1$s</string>
+    <string name="form_section_details">Dettagli</string>
+    <string name="form_section_date">Data e ora</string>
+    <string name="form_section_location">Luogo</string>
+    <string name="form_section_registration">Iscrizioni</string>
+    <string name="form_section_tags">Tag</string>
+    <string name="form_section_visibility">Visibilità</string>
+    <string name="form_title">Titolo</string>
+    <string name="form_type">Tipo di iscrizione</string>
+    <string name="form_type_locked">Non si può cambiare dopo la creazione dell\'evento</string>
+    <string name="form_short_description">Descrizione breve</string>
+    <string name="form_short_description_hint">Compare nella scheda dell\'evento e nelle anteprime</string>
+    <string name="form_description">Descrizione</string>
+    <string name="form_description_hint">Una riga vuota inizia un nuovo paragrafo</string>
+    <string name="form_description_rich">Contiene formattazione (grassetti, link, elenchi): modificandola qui restano solo paragrafi semplici</string>
+    <string name="form_starts">Inizio</string>
+    <string name="form_start_time">Ora di inizio</string>
+    <string name="form_ends">Fine</string>
+    <string name="form_end_time">Ora di fine</string>
+    <string name="form_time_zone">Fuso orario: %1$s</string>
+    <string name="form_format_in_person">In presenza</string>
+    <string name="form_format_online">Online</string>
+    <string name="form_format_hybrid">Ibrido</string>
+    <string name="form_venue_name">Nome del luogo</string>
+    <string name="form_address">Indirizzo</string>
+    <string name="form_city">Città</string>
+    <string name="form_zip">CAP</string>
+    <string name="form_country">Paese</string>
+    <string name="form_country_hint">Codice di due lettere, es. IT</string>
+    <string name="form_hide_address">Nascondi l\'indirizzo</string>
+    <string name="form_hide_address_hint">Solo chi si iscrive vede dove si svolge</string>
+    <string name="form_online_link">Link online</string>
+    <string name="form_online_link_hint">Facoltativo: lascialo vuoto per trasmettere su Bevy</string>
+    <string name="form_registration_link">Link per iscriversi</string>
+    <string name="form_registration_link_hint">Dove ci si iscrive, es. un Google Form</string>
+    <string name="form_capacity">Capienza</string>
+    <string name="form_capacity_hint">Lascia vuoto per usare il valore predefinito di Bevy</string>
+    <string name="form_registration_required">Iscrizione obbligatoria</string>
+    <string name="form_registration_required_hint">Per partecipare bisogna iscriversi</string>
+    <string name="form_tags_fewer">Mostra meno</string>
+    <plurals name="form_tags_all">
+        <item quantity="one">Mostra %1$d tag</item>
+        <item quantity="other">Mostra tutti i %1$d tag</item>
+    </plurals>
+    <string name="form_hidden">Evento nascosto</string>
+    <string name="form_hidden_hint">Una volta pubblicato, lo trova solo chi ha il link</string>
+    <string name="form_error_title">Dai un titolo all\'evento</string>
+    <string name="form_error_type">Scegli come ci si iscrive</string>
+    <string name="form_error_end">L\'evento deve finire dopo l\'inizio</string>
+    <string name="form_error_capacity">Usa un numero intero maggiore di zero</string>
+    <string name="form_error_registration_link">Aggiungi il link per iscriversi</string>
+    <string name="form_error_country">Codice paese di due lettere, es. IT</string>
+    <string name="form_draft_saved">Bozza “%1$s” salvata. Pubblicala dalla dashboard di Bevy.</string>
+    <string name="form_changes_saved">Modifiche a “%1$s” salvate</string>
+
+    <!-- Errori dalle chiamate a Bevy -->
+    <string name="error_no_token">Accesso non riuscito: Bevy non ha restituito un token</string>
+    <string name="error_not_on_team">Questo account non fa parte del team di nessun chapter</string>
+    <string name="error_member_search">Ricerca dei membri non disponibile al momento (%1$s)</string>
+    <string name="error_save_attendee">Impossibile salvare il partecipante (%1$s)</string>
+    <string name="error_checkin">Check-in non riuscito (%1$s)</string>
+    <string name="error_undo_checkin">Impossibile annullare il check-in (%1$s)</string>
+    <string name="error_create_event">Impossibile creare l\'evento (%1$s)</string>
+    <string name="error_save_event">Impossibile salvare l\'evento (%1$s)</string>
+    <string name="error_remove_member">Impossibile rimuovere il membro (%1$s)</string>
+</resources>

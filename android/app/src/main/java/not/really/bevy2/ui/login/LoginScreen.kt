@@ -1,5 +1,6 @@
 package not.really.bevy2.ui.login
 
+import not.really.bevy2.ui.common.asString
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.core.LinearEasing
@@ -92,7 +93,7 @@ fun LoginScreen(container: AppContainer) {
         LoginHero()
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall)
         Text(
-            "Check in, manage your team, see how events land.",
+            stringResource(R.string.login_tagline),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -114,8 +115,8 @@ fun LoginScreen(container: AppContainer) {
                     OutlinedTextField(
                         value = state.domain,
                         onValueChange = vm::onDomainChange,
-                        label = { Text("Community domain") },
-                        placeholder = { Text("e.g. gdg.community.dev") },
+                        label = { Text(stringResource(R.string.login_domain)) },
+                        placeholder = { Text(stringResource(R.string.login_domain_hint)) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Uri,
@@ -128,7 +129,7 @@ fun LoginScreen(container: AppContainer) {
                         enabled = !state.busy && state.domain.isNotBlank(),
                         shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight),
                         modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
-                    ) { Text("Continue", style = MaterialTheme.typography.titleMedium) }
+                    ) { Text(stringResource(R.string.login_continue), style = MaterialTheme.typography.titleMedium) }
                 } else {
                     Text(
                         discovery.url.ifBlank { state.domain },
@@ -141,13 +142,13 @@ fun LoginScreen(container: AppContainer) {
                             enabled = !state.busy,
                             shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight),
                         modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
-                        ) { Text("Continue with ${provider.name}", style = MaterialTheme.typography.titleMedium) }
+                        ) { Text(stringResource(R.string.login_continue_with, provider.name), style = MaterialTheme.typography.titleMedium) }
                     }
 
                     PasswordLogin(enabled = !state.busy, onSubmit = vm::loginWithPassword)
 
                     TextButton(onClick = vm::reset, shapes = ButtonDefaults.shapes(), enabled = !state.busy) {
-                        Text("Use a different community")
+                        Text(stringResource(R.string.login_other_community))
                     }
                 }
             }
@@ -158,7 +159,7 @@ fun LoginScreen(container: AppContainer) {
             LoadingIndicator()
         }
         state.error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            Text(it.asString(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -196,14 +197,14 @@ private fun PasswordLogin(enabled: Boolean, onSubmit: (String, String) -> Unit) 
     var password by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         Text(
-            "Or sign in with a password",
+            stringResource(R.string.login_password_title),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
             value = username,
             onValueChange = { username = it },
-            label = { Text("Email / username") },
+            label = { Text(stringResource(R.string.login_username)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
             modifier = Modifier.fillMaxWidth(),
@@ -211,7 +212,7 @@ private fun PasswordLogin(enabled: Boolean, onSubmit: (String, String) -> Unit) 
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password") },
+            label = { Text(stringResource(R.string.login_password)) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -222,7 +223,7 @@ private fun PasswordLogin(enabled: Boolean, onSubmit: (String, String) -> Unit) 
             enabled = enabled && username.isNotBlank() && password.isNotBlank(),
             shapes = ButtonDefaults.shapes(),
             modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) { Text("Sign in") }
+        ) { Text(stringResource(R.string.login_sign_in)) }
     }
 }
 

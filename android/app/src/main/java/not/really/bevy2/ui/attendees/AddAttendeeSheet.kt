@@ -1,5 +1,9 @@
 package not.really.bevy2.ui.attendees
 
+import androidx.compose.ui.res.stringResource
+import not.really.bevy2.R
+import not.really.bevy2.ui.common.UiText
+import not.really.bevy2.ui.common.asString
 import android.util.Patterns
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,7 +50,7 @@ import not.really.bevy2.data.model.NewAttendee
 @Composable
 fun AddAttendeeSheet(
     adding: Boolean,
-    error: String?,
+    error: UiText?,
     onDismiss: () -> Unit,
     onSubmit: (NewAttendee, checkInNow: Boolean) -> Unit,
 ) {
@@ -91,14 +95,14 @@ fun AddAttendeeSheet(
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Add attendee", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.attendees_add), style = MaterialTheme.typography.headlineSmall)
 
             val nameOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = firstName,
                     onValueChange = { firstName = it },
-                    label = { Text("First name") },
+                    label = { Text(stringResource(R.string.add_attendee_first_name)) },
                     singleLine = true,
                     isError = triedSubmit && firstName.isBlank(),
                     keyboardOptions = nameOptions,
@@ -107,7 +111,7 @@ fun AddAttendeeSheet(
                 OutlinedTextField(
                     value = lastName,
                     onValueChange = { lastName = it },
-                    label = { Text("Last name") },
+                    label = { Text(stringResource(R.string.add_attendee_last_name)) },
                     singleLine = true,
                     isError = triedSubmit && lastName.isBlank(),
                     keyboardOptions = nameOptions,
@@ -117,17 +121,17 @@ fun AddAttendeeSheet(
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Email") },
+                label = { Text(stringResource(R.string.add_attendee_email)) },
                 singleLine = true,
                 isError = triedSubmit && !emailValid,
-                supportingText = if (triedSubmit && !emailValid) ({ Text("Enter a valid email") }) else null,
+                supportingText = if (triedSubmit && !emailValid) ({ Text(stringResource(R.string.add_attendee_email_invalid)) }) else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Title (optional)") },
+                label = { Text(stringResource(R.string.add_attendee_title)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth(),
@@ -135,7 +139,7 @@ fun AddAttendeeSheet(
             OutlinedTextField(
                 value = company,
                 onValueChange = { company = it },
-                label = { Text("Company (optional)") },
+                label = { Text(stringResource(R.string.add_attendee_company)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
                 modifier = Modifier.fillMaxWidth(),
@@ -143,9 +147,9 @@ fun AddAttendeeSheet(
 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
-                    Text("Check in now", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.add_attendee_check_in_now), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Mark them as checked in right after adding",
+                        stringResource(R.string.add_attendee_check_in_now_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -154,7 +158,7 @@ fun AddAttendeeSheet(
             }
 
             if (error != null) {
-                Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                Text(error.asString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
 
             Button(
@@ -167,7 +171,7 @@ fun AddAttendeeSheet(
                     LoadingIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.onPrimary)
                 } else {
                     Text(
-                        if (checkInNow) "Add and check in" else "Add attendee",
+                        stringResource(if (checkInNow) R.string.add_attendee_add_and_check_in else R.string.attendees_add),
                         style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
                     )
                 }

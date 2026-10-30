@@ -39,7 +39,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import not.really.bevy2.AppContainer
+import not.really.bevy2.R
+import not.really.bevy2.data.UserFacingException
+import java.io.IOException
+import java.text.DateFormatSymbols
+import java.util.Locale
 import not.really.bevy2.BevyApp
 import not.really.bevy2.ui.theme.ExpressiveShapes
 
@@ -47,7 +56,7 @@ import not.really.bevy2.ui.theme.ExpressiveShapes
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
     data class Success<T>(val data: T) : UiState<T>
-    data class Error(val message: String) : UiState<Nothing>
+    data class Error(val message: UiText) : UiState<Nothing>
 }
 
 @Composable
@@ -125,7 +134,7 @@ fun ChapterLogo(name: String, logoUrl: String?, size: Dp, modifier: Modifier = M
         if (logoUrl != null) {
             AsyncImage(
                 model = logoUrl,
-                contentDescription = "$name logo",
+                contentDescription = stringResource(R.string.chapter_logo_description, name),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(size).clip(ExpressiveShapes.Cookie),
             )
@@ -134,12 +143,12 @@ fun ChapterLogo(name: String, logoUrl: String?, size: Dp, modifier: Modifier = M
 }
 
 @Composable
-fun FullScreenError(message: String, onRetry: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+fun FullScreenError(message: UiText, onRetry: (() -> Unit)? = null, modifier: Modifier = Modifier) {
     MessageState(
         icon = Icons.Outlined.CloudOff,
-        title = "Couldn't load this",
-        message = message,
-        actionLabel = "Retry".takeIf { onRetry != null },
+        title = stringResource(R.string.error_load_title),
+        message = message.asString(),
+        actionLabel = stringResource(R.string.action_retry).takeIf { onRetry != null },
         onAction = onRetry,
         container = MaterialTheme.colorScheme.errorContainer,
         content = MaterialTheme.colorScheme.onErrorContainer,
@@ -264,19 +273,60 @@ fun animateCountFromZero(target: Int): Int {
     return value
 }
 
-fun Throwable.toUserMessage(): String =
-    message?.takeIf { it.isNotBlank() } ?: "Something went wrong. Please try again."
+/**
+ * Text shown to the user: a string resource (translated when it's displayed, so it
+ * follows the device language) or text as the server sent it.
+ */
+sealed interface UiText {
+    data class Res(@StringRes val id: Int, val args: List<Any> = emptyList()) : UiText
+    data class Raw(val text: String) : UiText
+
+    /** Resolves outside composition, e.g. for a snackbar. Args that are [UiText] resolve too. */
+    fun asString(resources: Resources): String = when (this) {
+        is Raw -> text
+        is Res -> resources.getString(id, *args.map { (it as? UiText)?.asString(resources) ?: it }.toTypedArray())
+    }
+}
+
+fun uiText(@StringRes id: Int, vararg args: Any): UiText = UiText.Res(id, args.toList())
+
+@Composable
+fun UiText.asString(): String = asString(LocalResources.current)
+
+/** An error for the UI: our own messages translated, the server's verbatim, network trouble explained. */
+fun Throwable.toUiText(): UiText = when {
+    this is UserFacingException -> UiText.Res(messageRes, args.toList())
+    this is IOException -> uiText(R.string.error_network)
+    !message.isNullOrBlank() -> UiText.Raw(message!!)
+    else -> uiText(R.string.error_generic)
+}
+
+/** Translated label for one of Bevy's event statuses ("Live", "Published" …); unknown ones as sent. */
+@Composable
+fun eventStatusLabel(status: String): String = when (status.lowercase()) {
+    "live" -> stringResource(R.string.event_status_live)
+    "published" -> stringResource(R.string.event_status_published)
+    "pending" -> stringResource(R.string.event_status_pending)
+    "draft" -> stringResource(R.string.event_status_draft)
+    "completed" -> stringResource(R.string.event_status_completed)
+    "canceled", "cancelled" -> stringResource(R.string.event_status_canceled)
+    else -> status
+}
 
 /** Parsed pieces of a Bevy ISO date ("2027-08-31T00:00:51+01:00"), no java.time (minSdk 24). */
 data class EventDate(val day: String, val month: String, val year: String, val time: String?) {
     val short: String get() = "$day $month $year"
 
     companion object {
-        private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        /** Short month names in the device language ("Oct", "ott" …). */
+        private fun shortMonth(index: Int): String? =
+            DateFormatSymbols.getInstance(Locale.getDefault()).shortMonths.getOrNull(index)
+                ?.trimEnd('.')
+                ?.replaceFirstChar { it.titlecase(Locale.getDefault()) }
 
         fun parse(iso: String?): EventDate? {
             if (iso == null || iso.length < 10) return null
-            val month = iso.substring(5, 7).toIntOrNull()?.let { MONTHS.getOrNull(it - 1) } ?: return null
+            val month = iso.substring(5, 7).toIntOrNull()?.let { shortMonth(it - 1) } ?: return null
             val day = iso.substring(8, 10).trimStart('0')
             val time = if (iso.length >= 16 && iso[10] == 'T') iso.substring(11, 16) else null
             return EventDate(day = day, month = month, year = iso.substring(0, 4), time = time)

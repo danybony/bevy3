@@ -1,5 +1,13 @@
 package not.really.bevy2.ui.stats
 
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import not.really.bevy2.R
+import not.really.bevy2.ui.common.UiText
+import not.really.bevy2.ui.common.asString
+import not.really.bevy2.ui.common.eventStatusLabel
+import java.util.Locale
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +80,7 @@ import not.really.bevy2.ui.common.FullScreenLoading
 import not.really.bevy2.ui.common.ProgressWave
 import not.really.bevy2.ui.common.ShapedIcon
 import not.really.bevy2.ui.common.UiState
-import not.really.bevy2.ui.common.toUserMessage
+import not.really.bevy2.ui.common.toUiText
 import not.really.bevy2.ui.theme.BevyOrganizerTheme
 import not.really.bevy2.ui.theme.ExpressiveShapes
 import kotlin.math.roundToInt
@@ -102,7 +110,7 @@ data class StatsData(
     val statusCounter: Map<String, Int>,
     val pastEvents: List<Event>,
     /** Past events failed independently of the chapter stats; shown inline. */
-    val pastEventsError: String?,
+    val pastEventsError: UiText?,
 ) {
     val attendance: AttendanceSummary = AttendanceSummary.of(pastEvents)
 }
@@ -130,11 +138,11 @@ class StatsViewModel(private val repo: BevyRepository) : ViewModel() {
                             chapter = c,
                             statusCounter = statuses.await().getOrDefault(emptyMap()),
                             pastEvents = pastResult.getOrDefault(emptyList()),
-                            pastEventsError = pastResult.exceptionOrNull()?.toUserMessage(),
+                            pastEventsError = pastResult.exceptionOrNull()?.toUiText(),
                         ),
                     )
                 }
-                .onFailure { if (!isRefresh) _state.value = UiState.Error(it.toUserMessage()) }
+                .onFailure { if (!isRefresh) _state.value = UiState.Error(it.toUiText()) }
             _refreshing.value = false
         }
     }
@@ -167,7 +175,7 @@ fun StatsScreen(container: AppContainer, expanded: Boolean) {
     }
 }
 
-private data class Kpi(val label: String, val value: String, val icon: ImageVector, val shape: Shape)
+private data class Kpi(@StringRes val label: Int, val value: String, val icon: ImageVector, val shape: Shape)
 
 @Composable
 private fun StatsContent(data: StatsData) {
@@ -211,12 +219,12 @@ private fun kpis(data: StatsData): List<Kpi> {
     val c = data.chapter
     val attendance = data.attendance
     return buildList {
-        c.upcomingEventCount?.let { add(Kpi("Upcoming events", it.toString(), Icons.Outlined.CalendarMonth, ExpressiveShapes.Cookie4)) }
-        data.statusCounter["Completed"]?.let { add(Kpi("Events held", compact(it), Icons.Outlined.EventAvailable, ExpressiveShapes.Clover)) }
-        c.totalTicketsSoldLifetime?.let { add(Kpi("Tickets sold", compact(it), Icons.Outlined.ConfirmationNumber, ExpressiveShapes.Pentagon)) }
+        c.upcomingEventCount?.let { add(Kpi(R.string.stats_upcoming_events, it.toString(), Icons.Outlined.CalendarMonth, ExpressiveShapes.Cookie4)) }
+        data.statusCounter["Completed"]?.let { add(Kpi(R.string.stats_events_held, compact(it), Icons.Outlined.EventAvailable, ExpressiveShapes.Clover)) }
+        c.totalTicketsSoldLifetime?.let { add(Kpi(R.string.stats_tickets_sold, compact(it), Icons.Outlined.ConfirmationNumber, ExpressiveShapes.Pentagon)) }
         if (attendance.events > 0) {
             val avg = (attendance.checkedIn.toFloat() / attendance.events).roundToInt()
-            add(Kpi("Avg. check-ins / event", compact(avg), Icons.Outlined.HowToReg, ExpressiveShapes.Sunny))
+            add(Kpi(R.string.stats_avg_checkins, compact(avg), Icons.Outlined.HowToReg, ExpressiveShapes.Sunny))
         }
     }
 }
@@ -232,21 +240,24 @@ private fun LazyGridScope.overviewItems(data: StatsData, kpis: List<Kpi>) {
     }
 
     if (data.statusCounter.values.any { it > 0 }) {
-        item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader("Event pipeline") }
+        item(span = { GridItemSpan(maxLineSpan) }) { SectionHeader(stringResource(R.string.stats_pipeline)) }
         item(span = { GridItemSpan(maxLineSpan) }) { StatusBreakdown(data.statusCounter) }
     }
 }
 
 private fun LazyGridScope.attendanceItems(data: StatsData) {
     item(span = { GridItemSpan(maxLineSpan) }) {
-        SectionHeader("Past events attendance", "Registered vs checked in · last ${data.pastEvents.size} completed")
+        SectionHeader(
+            stringResource(R.string.stats_past_attendance),
+            pluralStringResource(R.plurals.stats_past_attendance_subtitle, data.pastEvents.size, data.pastEvents.size),
+        )
     }
     when {
         data.pastEventsError != null -> item(span = { GridItemSpan(maxLineSpan) }) {
-            InlineNote("Couldn't load past events: ${data.pastEventsError}")
+            InlineNote(stringResource(R.string.stats_past_error, data.pastEventsError.asString()))
         }
         data.pastEvents.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-            InlineNote("No completed events yet.")
+            InlineNote(stringResource(R.string.stats_no_completed))
         }
         else -> {
             item(span = { GridItemSpan(maxLineSpan) }) { AttendanceSummaryCard(data.attendance) }
@@ -281,12 +292,12 @@ private fun MembersHero(chapter: Chapter) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Community", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.stats_community), style = MaterialTheme.typography.labelLarge)
                 Text(
                     chapter.membersCount?.let(::compact) ?: "—",
                     style = MaterialTheme.typography.displayLarge,
                 )
-                Text("members", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.stats_members), style = MaterialTheme.typography.titleMedium)
             }
             ShapedIcon(
                 Icons.Outlined.Groups,
@@ -331,12 +342,12 @@ private fun ActiveMonthsCard(activeMonths: Int, availableMonths: Int?, percentag
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("$activeMonths", style = MaterialTheme.typography.headlineLarge)
                         Text(
-                            " of $total months",
+                            pluralStringResource(R.plurals.stats_of_months, total, total),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
                     }
-                    Text("had at least one event", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.stats_had_event), style = MaterialTheme.typography.bodyMedium)
                 }
                 Text("${(share * 100).roundToInt()}%", style = MaterialTheme.typography.headlineSmall)
             }
@@ -377,7 +388,7 @@ private fun KpiCard(kpi: Kpi, index: Int) {
             ShapedIcon(kpi.icon, container = accent, content = onAccent, size = 40.dp, shape = kpi.shape)
             Column {
                 Text(kpi.value, style = MaterialTheme.typography.headlineLarge)
-                Text(kpi.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(kpi.label), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -426,7 +437,7 @@ private fun StatusBreakdown(counter: Map<String, Int>) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(10.dp).clip(CircleShape).background(statusColor(status)))
                         Spacer(Modifier.width(6.dp))
-                        Text("$status ", style = MaterialTheme.typography.bodyMedium)
+                        Text(eventStatusLabel(status) + " ", style = MaterialTheme.typography.bodyMedium)
                         Text(count.toString(), style = MaterialTheme.typography.labelLarge)
                     }
                 }
@@ -458,14 +469,14 @@ private fun AttendanceSummaryCard(summary: AttendanceSummary) {
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${(summary.rate * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium)
-                    Text("show-up", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.stats_show_up), style = MaterialTheme.typography.labelSmall)
                 }
             }
             Spacer(Modifier.width(24.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SummaryLine(Icons.Outlined.HowToReg, compact(summary.registered), "registered")
-                SummaryLine(Icons.Outlined.EventAvailable, compact(summary.checkedIn), "checked in")
-                SummaryLine(Icons.Outlined.CalendarMonth, summary.events.toString(), "events with data")
+                SummaryLine(Icons.Outlined.HowToReg, compact(summary.registered), stringResource(R.string.stats_registered))
+                SummaryLine(Icons.Outlined.EventAvailable, compact(summary.checkedIn), stringResource(R.string.stats_checked_in))
+                SummaryLine(Icons.Outlined.CalendarMonth, summary.events.toString(), stringResource(R.string.stats_events_with_data))
             }
         }
     }
@@ -544,7 +555,7 @@ private fun PastEventRow(event: Event, connectsToNext: Boolean) {
             }
             if (registered == null) {
                 Text(
-                    "No attendance data",
+                    stringResource(R.string.stats_no_attendance),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -563,7 +574,7 @@ private fun PastEventRow(event: Event, connectsToNext: Boolean) {
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
-                        " / $registered checked in",
+                        stringResource(R.string.checked_in_of, registered),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -608,10 +619,16 @@ private fun InlineNote(text: String) {
     }
 }
 
-/** 1234 → "1.2k". */
+/** 1234 → "1.2k" ("1,2k" in Italian). */
 private fun compact(n: Int): String = when {
-    n >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", n / 1_000_000f).replace(".0M", "M")
+    n >= 1_000_000 -> oneDecimal(n / 1_000_000f) + "M"
     n >= 10_000 -> "${n / 1_000}k"
-    n >= 1_000 -> String.format(java.util.Locale.US, "%.1fk", n / 1_000f).replace(".0k", "k")
+    n >= 1_000 -> oneDecimal(n / 1_000f) + "k"
     else -> n.toString()
+}
+
+/** One decimal in the device's format, dropping a trailing ".0" / ",0". */
+private fun oneDecimal(value: Float): String {
+    val text = String.format(Locale.getDefault(), "%.1f", value)
+    return if (text.endsWith("0") && !text[text.length - 2].isDigit()) text.dropLast(2) else text
 }

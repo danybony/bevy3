@@ -1,6 +1,7 @@
 package not.really.bevy2.data
 
 import not.really.bevy2.BuildConfig
+import not.really.bevy2.R
 import not.really.bevy2.data.model.AddAttendeesRequest
 import not.really.bevy2.data.model.AlgoliaQuery
 import not.really.bevy2.data.model.Attendee
@@ -100,7 +101,7 @@ class BevyRepository(private val store: SessionStore) {
     ): Result<Session> = runCatching {
         val tenantApi = ApiFactory.bevyApi(discovery.apiRoot) { null }
         val token = tenantApi.authToken(AuthTokenRequest(username, password)).token
-            ?: error("No token returned")
+            ?: throw UserFacingException(R.string.error_no_token)
         completeLogin(discovery, communityUrl, token)
     }
 
@@ -123,7 +124,7 @@ class BevyRepository(private val store: SessionStore) {
         val tempApi = ApiFactory.bevyApi(discovery.apiRoot) { tempToken }
         val me = tempApi.me()
         val membership = me.chapterTeams.firstOrNull()
-            ?: error("This account is not on any chapter team")
+            ?: throw UserFacingException(R.string.error_not_on_team)
         val session = Session(
             token = token,
             apiRoot = discovery.apiRoot,
@@ -217,13 +218,13 @@ class BevyRepository(private val store: SessionStore) {
         try {
             run(cfg)
         } catch (e: HttpException) {
-            if (e.code() != 403) throw IllegalStateException("Member search failed (HTTP ${e.code()})", e)
+            if (e.code() != 403) throw UserFacingException(R.string.error_member_search, "HTTP ${e.code()}", cause = e)
             // Expired / rotated key: fetch a fresh one and retry once.
             memberSearch = null
             try {
                 run(memberSearchConfig())
             } catch (e2: HttpException) {
-                throw IllegalStateException("Member search was refused (HTTP ${e2.code()})", e2)
+                throw UserFacingException(R.string.error_member_search, "HTTP ${e2.code()}", cause = e2)
             }
         }
     }
@@ -232,14 +233,14 @@ class BevyRepository(private val store: SessionStore) {
         memberSearch?.let { return it }
         val api = requireApi()
         val key = runCatching { api.team(requireChapterId(), pageSize = 1).algoliaKey }
-            .getOrElse { throw IllegalStateException("Couldn't get the member search key (${it.httpCode()})", it) }
-            ?: error("Member search isn't available for this account")
+            .getOrElse { throw UserFacingException(R.string.error_member_search, it.httpCode(), cause = it) }
+            ?: throw UserFacingException(R.string.error_member_search, "no key")
         // config/algolia/ only accepts browser sessions (403 with token auth), so it's optional.
         val config = runCatching { api.algoliaConfig() }.getOrNull()
         val appId = config?.applicationId ?: appIdFromCommunitySite() ?: AlgoliaKeys.DEFAULT_APP_ID
         val index = AlgoliaKeys.restrictedIndex(key)
             ?: config?.let { "${it.indexPrefix}_internal_accounts_user_index_${it.indexSuffix}" }
-            ?: error("Couldn't work out the member search index")
+            ?: throw UserFacingException(R.string.error_member_search, "no index")
         return MemberSearchConfig(appId, key, index).also { memberSearch = it }
     }
 
@@ -275,7 +276,7 @@ class BevyRepository(private val store: SessionStore) {
         resp.body()?.close()
         if (!resp.isSuccessful) {
             val detail = resp.errorBody()?.string()?.take(300)?.takeIf { it.isNotBlank() }
-            error("Unable to save attendee (${resp.code()})" + (detail?.let { ": $it" } ?: ""))
+            throw UserFacingException(R.string.error_save_attendee, "${resp.code()}" + (detail?.let { ": $it" } ?: ""))
         }
     }
 
@@ -288,8 +289,8 @@ class BevyRepository(private val store: SessionStore) {
         val resp = requireApi().checkin(body)
         if (!resp.isSuccessful) {
             val detail = resp.errorBody()?.string()?.take(200)?.takeIf { it.isNotBlank() }
-            val action = if (checkedIn) "Check-in" else "Undoing check-in"
-            error("$action failed (${resp.code()})" + (detail?.let { ": $it" } ?: ""))
+            val message = if (checkedIn) R.string.error_checkin else R.string.error_undo_checkin
+            throw UserFacingException(message, "${resp.code()}" + (detail?.let { ": $it" } ?: ""))
         }
     }
 
@@ -301,7 +302,7 @@ class BevyRepository(private val store: SessionStore) {
         try {
             requireApi().createEvent(build(requireChapterId()))
         } catch (e: HttpException) {
-            throw IllegalStateException(e.fieldErrors() ?: "Couldn't create the event (${e.code()})", e)
+            throw UserFacingException(R.string.error_create_event, e.fieldErrors() ?: "HTTP ${e.code()}", cause = e)
         }
     }
 
@@ -310,7 +311,7 @@ class BevyRepository(private val store: SessionStore) {
         try {
             requireApi().updateEvent(eventId, changes)
         } catch (e: HttpException) {
-            throw IllegalStateException(e.fieldErrors() ?: "Couldn't save the event (${e.code()})", e)
+            throw UserFacingException(R.string.error_save_event, e.fieldErrors() ?: "HTTP ${e.code()}", cause = e)
         }
     }
 
@@ -340,7 +341,7 @@ class BevyRepository(private val store: SessionStore) {
 
     suspend fun removeTeamMember(memberId: Long): Result<Unit> = runCatching {
         val resp = requireApi().removeTeamMember(requireChapterId(), memberId)
-        if (!resp.isSuccessful) error("Remove failed (${resp.code()})")
+        if (!resp.isSuccessful) throw UserFacingException(R.string.error_remove_member, "HTTP ${resp.code()}")
     }
 
     private fun normalizeDomain(input: String): String =

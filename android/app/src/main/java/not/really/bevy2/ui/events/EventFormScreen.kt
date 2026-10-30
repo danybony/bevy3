@@ -1,5 +1,12 @@
 package not.really.bevy2.ui.events
 
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import not.really.bevy2.R
+import not.really.bevy2.ui.common.UiText
+import not.really.bevy2.ui.common.asString
+import not.really.bevy2.ui.common.uiText
 import android.content.res.Configuration
 import android.text.format.DateFormat
 import androidx.activity.compose.LocalActivity
@@ -115,7 +122,7 @@ import not.really.bevy2.data.model.EventDetail
 import not.really.bevy2.data.net.ApiFactory
 import not.really.bevy2.data.model.EventStatus
 import not.really.bevy2.data.model.EventType
-import not.really.bevy2.ui.common.toUserMessage
+import not.really.bevy2.ui.common.toUiText
 import not.really.bevy2.ui.theme.BevyOrganizerTheme
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -124,16 +131,16 @@ import java.util.Locale
 import java.util.TimeZone
 
 /** Snackbar text after creating an event. */
-fun draftSavedMessage(title: String) = "Draft “$title” saved. Publish it from the Bevy dashboard."
+fun draftSavedMessage(title: String): UiText = uiText(R.string.form_draft_saved, title)
 
 /** Snackbar text after editing an event. */
-fun changesSavedMessage(title: String) = "Changes to “$title” saved"
+fun changesSavedMessage(title: String): UiText = uiText(R.string.form_changes_saved, title)
 
 /** How people attend; [apiValue] is Bevy's `audience_type`. */
-enum class EventFormat(val apiValue: String, val label: String) {
-    InPerson("IN_PERSON", "In person"),
-    Online("VIRTUAL", "Online"),
-    Hybrid("HYBRID", "Hybrid"),
+enum class EventFormat(val apiValue: String, @StringRes val label: Int) {
+    InPerson("IN_PERSON", R.string.form_format_in_person),
+    Online("VIRTUAL", R.string.form_format_online),
+    Hybrid("HYBRID", R.string.form_format_hybrid),
     ;
 
     val hasVenue: Boolean get() = this != Online
@@ -179,15 +186,16 @@ class EventDraft(eventTypeId: Int? = null, val timeZoneId: String = TimeZone.get
 
     fun isExternal(types: List<EventType>) = types.firstOrNull { it.id == eventTypeId }?.slug == EXTERNAL_REGISTRATION
 
-    val titleError: String? get() = if (title.isBlank()) "Give the event a title" else null
-    val typeError: String? get() = if (eventTypeId == null) "Choose how people register" else null
-    val endError: String? get() = if (endEpoch <= startEpoch) "The event has to end after it starts" else null
-    val capacityError: String? get() =
-        if (capacity.isNotBlank() && (capacity.toIntOrNull() ?: 0) <= 0) "Use a whole number above zero" else null
-    fun registrationUrlError(types: List<EventType>): String? =
-        if (isExternal(types) && !registrationUrl.trim().startsWith("http")) "Add the link where people sign up" else null
-    val countryError: String? get() =
-        if (format.hasVenue && venueCountry.isNotBlank() && venueCountry.trim().length != 2) "Two-letter country code, e.g. IT" else null
+    // Validation: the message to show, or null when the field is fine.
+    @get:StringRes val titleError: Int? get() = if (title.isBlank()) R.string.form_error_title else null
+    @get:StringRes val typeError: Int? get() = if (eventTypeId == null) R.string.form_error_type else null
+    @get:StringRes val endError: Int? get() = if (endEpoch <= startEpoch) R.string.form_error_end else null
+    @get:StringRes val capacityError: Int? get() =
+        if (capacity.isNotBlank() && (capacity.toIntOrNull() ?: 0) <= 0) R.string.form_error_capacity else null
+    @StringRes fun registrationUrlError(types: List<EventType>): Int? =
+        if (isExternal(types) && !registrationUrl.trim().startsWith("http")) R.string.form_error_registration_link else null
+    @get:StringRes val countryError: Int? get() =
+        if (format.hasVenue && venueCountry.isNotBlank() && venueCountry.trim().length != 2) R.string.form_error_country else null
 
     fun isValid(types: List<EventType>) =
         listOf(titleError, typeError, endError, capacityError, registrationUrlError(types), countryError).all { it == null }
@@ -257,11 +265,11 @@ data class EventFormUiState(
     val loading: Boolean = true,
     val types: List<EventType> = emptyList(),
     val tags: List<String> = emptyList(),
-    val loadError: String? = null,
+    val loadError: UiText? = null,
     /** The event's description has formatting the plain-text field can't keep. */
     val richDescription: Boolean = false,
     val saving: Boolean = false,
-    val saveError: String? = null,
+    val saveError: UiText? = null,
     /** Field errors show up after the first save attempt, not while typing. */
     val showErrors: Boolean = false,
     /** Title of the event just saved, until the screen reacts to it. */
@@ -335,7 +343,7 @@ class EventFormViewModel(private val repo: BevyRepository, private val eventId: 
             val detail = event?.await()
             val failure = types.exceptionOrNull() ?: detail?.exceptionOrNull()
             if (failure != null) {
-                _ui.update { it.copy(loading = false, loadError = failure.toUserMessage()) }
+                _ui.update { it.copy(loading = false, loadError = failure.toUiText()) }
                 return@launch
             }
             val typeList = types.getOrThrow()
@@ -386,7 +394,7 @@ class EventFormViewModel(private val repo: BevyRepository, private val eventId: 
             }
             result
                 .onSuccess { title -> _ui.update { it.copy(saving = false, showErrors = false, saved = title) } }
-                .onFailure { e -> _ui.update { it.copy(saving = false, saveError = e.toUserMessage()) } }
+                .onFailure { e -> _ui.update { it.copy(saving = false, saveError = e.toUiText()) } }
         }
     }
 
@@ -463,9 +471,9 @@ private fun EventFormLayout(
         containerColor = container,
         topBar = {
             TopAppBar(
-                title = { Text(if (ui.editing) "Edit event" else "New event") },
+                title = { Text(stringResource(if (ui.editing) R.string.form_edit_title else R.string.form_new_title)) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Discard") }
+                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.form_discard)) }
                 },
                 actions = {
                     Button(
@@ -480,7 +488,7 @@ private fun EventFormLayout(
                             Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                         }
                         Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                        Text(if (ui.editing) "Save" else "Save draft")
+                        Text(stringResource(if (ui.editing) R.string.form_save else R.string.form_save_draft))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = container, scrolledContainerColor = container),
@@ -502,9 +510,9 @@ private fun EventFormLayout(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.padding(32.dp),
                 ) {
-                    Text(if (ui.editing) "Couldn't load the event" else "Couldn't load the event types", style = MaterialTheme.typography.titleMedium)
-                    Text(ui.loadError, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+                    Text(stringResource(if (ui.editing) R.string.form_load_event_error else R.string.form_load_types_error), style = MaterialTheme.typography.titleMedium)
+                    Text(ui.loadError.asString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.action_retry)) }
                 }
                 else -> Column(
                     Modifier
@@ -514,9 +522,9 @@ private fun EventFormLayout(
                     verticalArrangement = Arrangement.spacedBy(28.dp),
                 ) {
                     if (ui.editing) {
-                        FormNotice(Icons.Outlined.Info, "Changes show on the event page as soon as you save.")
+                        FormNotice(Icons.Outlined.Info, stringResource(R.string.form_notice_edit))
                     } else {
-                        FormNotice(Icons.Outlined.EditNote, "Saved as a draft. Nobody is notified until you publish it from the Bevy dashboard.")
+                        FormNotice(Icons.Outlined.EditNote, stringResource(R.string.form_notice_draft))
                     }
                     ui.saveError?.let { SaveError(it) }
                     EventFormFields(
@@ -552,13 +560,13 @@ private fun FormNotice(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun SaveError(message: String) {
+private fun SaveError(message: UiText) {
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
     ) {
-        Text("Couldn't save the draft: $message", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(R.string.form_save_error, message.asString()), Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -572,15 +580,15 @@ private fun EventFormFields(
     editing: Boolean,
     richDescription: Boolean,
 ) {
-    fun String?.ifShown() = this?.takeIf { showErrors }
+    fun Int?.ifShown() = this?.takeIf { showErrors }
 
-    FormSection("Details") {
+    FormSection(stringResource(R.string.form_section_details)) {
         OutlinedTextField(
             value = draft.title,
             onValueChange = { draft.title = it },
-            label = { Text("Title") },
+            label = { Text(stringResource(R.string.form_title)) },
             isError = draft.titleError.ifShown() != null,
-            supportingText = draft.titleError.ifShown()?.let { { Text(it) } },
+            supportingText = draft.titleError.ifShown()?.let { { Text(stringResource(it)) } },
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth(),
@@ -590,8 +598,8 @@ private fun EventFormFields(
         OutlinedTextField(
             value = draft.descriptionShort,
             onValueChange = { draft.descriptionShort = it },
-            label = { Text("Short description") },
-            supportingText = { Text("Shown on the event card and in previews") },
+            label = { Text(stringResource(R.string.form_short_description)) },
+            supportingText = { Text(stringResource(R.string.form_short_description_hint)) },
             maxLines = 3,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth(),
@@ -599,12 +607,9 @@ private fun EventFormFields(
         OutlinedTextField(
             value = draft.description,
             onValueChange = { draft.description = it },
-            label = { Text("Description") },
+            label = { Text(stringResource(R.string.form_description)) },
             supportingText = {
-                Text(
-                    if (richDescription) "Has formatting (bold, links, lists): editing it here keeps only plain paragraphs"
-                    else "A blank line starts a new paragraph",
-                )
+                Text(stringResource(if (richDescription) R.string.form_description_rich else R.string.form_description_hint))
             },
             minLines = 4,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
@@ -612,62 +617,63 @@ private fun EventFormFields(
         )
     }
 
-    FormSection("Date and time") {
+    FormSection(stringResource(R.string.form_section_date)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DateField("Starts", draft.startDay, Modifier.weight(1.4f)) { day ->
+            DateField(stringResource(R.string.form_starts), draft.startDay, Modifier.weight(1.4f)) { day ->
                 // Keep the end on the same day unless it was moved on purpose.
                 if (draft.endDay == draft.startDay) draft.endDay = day
                 draft.startDay = day
             }
-            TimeField("Start time", draft.startMinutes, Modifier.weight(1f)) { draft.startMinutes = it }
+            TimeField(stringResource(R.string.form_start_time), draft.startMinutes, Modifier.weight(1f)) { draft.startMinutes = it }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            DateField("Ends", draft.endDay, Modifier.weight(1.4f), error = draft.endError.ifShown() != null) { draft.endDay = it }
-            TimeField("End time", draft.endMinutes, Modifier.weight(1f), error = draft.endError.ifShown() != null) { draft.endMinutes = it }
+            DateField(stringResource(R.string.form_ends), draft.endDay, Modifier.weight(1.4f), error = draft.endError.ifShown() != null) { draft.endDay = it }
+            TimeField(stringResource(R.string.form_end_time), draft.endMinutes, Modifier.weight(1f), error = draft.endError.ifShown() != null) { draft.endMinutes = it }
         }
         Text(
-            draft.endError.ifShown() ?: "Time zone: ${draft.timeZoneId.replace('_', ' ')}",
+            draft.endError.ifShown()?.let { stringResource(it) }
+                ?: stringResource(R.string.form_time_zone, draft.timeZoneId.replace('_', ' ')),
             style = MaterialTheme.typography.bodySmall,
             color = if (draft.endError.ifShown() != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 16.dp),
         )
     }
 
-    FormSection("Location") {
+    FormSection(stringResource(R.string.form_section_location)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             EventFormat.entries.forEachIndexed { index, format ->
                 SegmentedButton(
                     selected = draft.format == format,
                     onClick = { draft.format = format },
                     shape = SegmentedButtonDefaults.itemShape(index, EventFormat.entries.size),
-                ) { Text(format.label) }
+                ) { Text(stringResource(format.label)) }
             }
         }
         if (draft.format.hasVenue) {
-            FormTextField("Venue name", draft.venueName) { draft.venueName = it }
-            FormTextField("Address", draft.venueAddress) { draft.venueAddress = it }
+            FormTextField(stringResource(R.string.form_venue_name), draft.venueName) { draft.venueName = it }
+            FormTextField(stringResource(R.string.form_address), draft.venueAddress) { draft.venueAddress = it }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FormTextField("City", draft.venueCity, Modifier.weight(1.6f)) { draft.venueCity = it }
-                FormTextField("ZIP", draft.venueZip, Modifier.weight(1f), keyboardType = KeyboardType.Number) { draft.venueZip = it }
+                FormTextField(stringResource(R.string.form_city), draft.venueCity, Modifier.weight(1.6f)) { draft.venueCity = it }
+                FormTextField(stringResource(R.string.form_zip), draft.venueZip, Modifier.weight(1f), keyboardType = KeyboardType.Number) { draft.venueZip = it }
             }
             OutlinedTextField(
                 value = draft.venueCountry,
                 onValueChange = { draft.venueCountry = it.take(2).uppercase() },
-                label = { Text("Country") },
+                label = { Text(stringResource(R.string.form_country)) },
                 isError = draft.countryError.ifShown() != null,
-                supportingText = { Text(draft.countryError.ifShown() ?: "Two-letter code, e.g. IT") },
+                supportingText = { Text(stringResource(draft.countryError.ifShown() ?: R.string.form_country_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                 modifier = Modifier.fillMaxWidth(),
             )
-            SwitchRow("Hide the address", "Only people who register see where it is", draft.hideLocation) { draft.hideLocation = it }
+            SwitchRow(stringResource(R.string.form_hide_address), stringResource(R.string.form_hide_address_hint), draft.hideLocation) { draft.hideLocation = it }
         }
         if (draft.format.hasOnlineLink) {
             OutlinedTextField(
                 value = draft.onlineLink,
                 onValueChange = { draft.onlineLink = it },
-                label = { Text("Online link") },
-                supportingText = { Text("Optional: leave it empty to stream on Bevy") },
+                label = { Text(stringResource(R.string.form_online_link)) },
+                supportingText = { Text(stringResource(R.string.form_online_link_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
@@ -675,15 +681,15 @@ private fun EventFormFields(
         }
     }
 
-    FormSection("Registration") {
+    FormSection(stringResource(R.string.form_section_registration)) {
         if (draft.isExternal(types)) {
             val error = draft.registrationUrlError(types).ifShown()
             OutlinedTextField(
                 value = draft.registrationUrl,
                 onValueChange = { draft.registrationUrl = it },
-                label = { Text("Registration link") },
+                label = { Text(stringResource(R.string.form_registration_link)) },
                 isError = error != null,
-                supportingText = { Text(error ?: "Where people sign up, e.g. a Google Form") },
+                supportingText = { Text(stringResource(error ?: R.string.form_registration_link_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
@@ -692,18 +698,18 @@ private fun EventFormFields(
         OutlinedTextField(
             value = draft.capacity,
             onValueChange = { value -> draft.capacity = value.filter(Char::isDigit).take(6) },
-            label = { Text("Capacity") },
+            label = { Text(stringResource(R.string.form_capacity)) },
             isError = draft.capacityError.ifShown() != null,
-            supportingText = { Text(draft.capacityError.ifShown() ?: "Leave empty to use Bevy's default") },
+            supportingText = { Text(stringResource(draft.capacityError.ifShown() ?: R.string.form_capacity_hint)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
         )
-        SwitchRow("Registration required", "People sign up before attending", draft.registrationRequired) { draft.registrationRequired = it }
+        SwitchRow(stringResource(R.string.form_registration_required), stringResource(R.string.form_registration_required_hint), draft.registrationRequired) { draft.registrationRequired = it }
     }
 
     if (tags.isNotEmpty()) {
-        FormSection("Tags") {
+        FormSection(stringResource(R.string.form_section_tags)) {
             var showAll by rememberSaveable { mutableStateOf(false) }
             // Picked tags stay visible even when the list is collapsed.
             val shown = if (showAll) tags else (tags.take(10) + draft.tags.filter { it !in tags.take(10) })
@@ -722,14 +728,14 @@ private fun EventFormFields(
             }
             if (tags.size > 10) {
                 TextButton(onClick = { showAll = !showAll }) {
-                    Text(if (showAll) "Show fewer" else "Show all ${tags.size} tags")
+                    Text(if (showAll) stringResource(R.string.form_tags_fewer) else pluralStringResource(R.plurals.form_tags_all, tags.size, tags.size))
                 }
             }
         }
     }
 
-    FormSection("Visibility") {
-        SwitchRow("Hidden event", "Once published, only people with the link can find it", draft.hidden) { draft.hidden = it }
+    FormSection(stringResource(R.string.form_section_visibility)) {
+        SwitchRow(stringResource(R.string.form_hidden), stringResource(R.string.form_hidden_hint), draft.hidden) { draft.hidden = it }
     }
 }
 
@@ -772,7 +778,7 @@ private fun SwitchRow(title: String, description: String, checked: Boolean, onCh
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EventTypeField(draft: EventDraft, types: List<EventType>, error: String?, locked: Boolean) {
+private fun EventTypeField(draft: EventDraft, types: List<EventType>, @StringRes error: Int?, locked: Boolean) {
     var open by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = open && !locked, onExpandedChange = { open = it && !locked }) {
         OutlinedTextField(
@@ -780,11 +786,11 @@ private fun EventTypeField(draft: EventDraft, types: List<EventType>, error: Str
             onValueChange = {},
             readOnly = true,
             enabled = !locked,
-            label = { Text("Registration type") },
+            label = { Text(stringResource(R.string.form_type)) },
             isError = error != null,
             supportingText = when {
-                error != null -> { { Text(error) } }
-                locked -> { { Text("Can't be changed once the event exists") } }
+                error != null -> { { Text(stringResource(error)) } }
+                locked -> { { Text(stringResource(R.string.form_type_locked)) } }
                 else -> null
             },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
@@ -837,9 +843,9 @@ private fun DateField(label: String, day: Long, modifier: Modifier, error: Boole
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = { state.selectedDateMillis?.let(onPick); open = false }) { Text("OK") }
+                TextButton(onClick = { state.selectedDateMillis?.let(onPick); open = false }) { Text(stringResource(R.string.action_ok)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_cancel)) } },
         ) { DatePicker(state) }
     }
 }
@@ -858,9 +864,9 @@ private fun TimeField(label: String, minutes: Int, modifier: Modifier, error: Bo
         AlertDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = { onPick(state.hour * 60 + state.minute); open = false }) { Text("OK") }
+                TextButton(onClick = { onPick(state.hour * 60 + state.minute); open = false }) { Text(stringResource(R.string.action_ok)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_cancel)) } },
             text = { TimePicker(state) },
         )
     }

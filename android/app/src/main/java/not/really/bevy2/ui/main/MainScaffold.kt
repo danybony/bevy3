@@ -1,5 +1,7 @@
 package not.really.bevy2.ui.main
 
+import androidx.annotation.StringRes
+import not.really.bevy2.ui.common.UiText
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
@@ -87,14 +89,14 @@ import kotlinx.serialization.Serializable
 private data class TopDest(
     val icon: ImageVector,
     val selectedIcon: ImageVector,
-    val label: String,
+    @StringRes val label: Int,
     val route: Any,
     val routeName: String,
 )
 
-/** Results the edit form leaves on the attendee screen's back-stack entry. */
+/** Results the edit form leaves on the attendee screen's back-stack entry (the saved title). */
 private const val EVENT_TITLE_KEY = "eventTitle"
-private const val MESSAGE_KEY = "message"
+private const val SAVED_TITLE_KEY = "savedTitle"
 
 // NavHost transition lambdas aren't composable, so read the expressive scheme directly.
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -119,7 +121,7 @@ fun MainScaffold(container: AppContainer) {
     var creatingEvent by rememberSaveable { mutableStateOf(false) }
     var editingEventId by rememberSaveable { mutableStateOf<Long?>(null) }
     /** One-off snackbar for the events tab (e.g. after creating an event full screen). */
-    var eventsMessage by remember { mutableStateOf<String?>(null) }
+    var eventsMessage by remember { mutableStateOf<UiText?>(null) }
     /** Bumped after an edit on a phone, so the events list shows the new title / date. */
     var eventsRefreshKey by remember { mutableStateOf(0) }
 
@@ -207,7 +209,7 @@ fun MainScaffold(container: AppContainer) {
                             // The attendee screen below shows the new title and the confirmation.
                             rootNav.previousBackStackEntry?.savedStateHandle?.apply {
                                 set(EVENT_TITLE_KEY, title)
-                                set(MESSAGE_KEY, changesSavedMessage(title))
+                                set(SAVED_TITLE_KEY, title)
                             }
                             eventsRefreshKey++
                             rootNav.popBackStack()
@@ -217,7 +219,7 @@ fun MainScaffold(container: AppContainer) {
                 composable<AttendeesRoute> { entry ->
                     val route = entry.toRoute<AttendeesRoute>()
                     val title by entry.savedStateHandle.getStateFlow(EVENT_TITLE_KEY, route.eventTitle).collectAsStateWithLifecycle()
-                    val message by entry.savedStateHandle.getStateFlow<String?>(MESSAGE_KEY, null).collectAsStateWithLifecycle()
+                    val savedTitle by entry.savedStateHandle.getStateFlow<String?>(SAVED_TITLE_KEY, null).collectAsStateWithLifecycle()
                     CompositionLocalProvider(LocalRootVisibilityScope provides this) {
                         AttendeesScreen(
                             container = container,
@@ -226,8 +228,8 @@ fun MainScaffold(container: AppContainer) {
                             bannerUrl = route.bannerUrl,
                             onBack = { rootNav.popBackStack() },
                             onEdit = { rootNav.navigate(EditEventRoute(route.eventId)) },
-                            message = message,
-                            onMessageShown = { entry.savedStateHandle[MESSAGE_KEY] = null },
+                            message = savedTitle?.let(::changesSavedMessage),
+                            onMessageShown = { entry.savedStateHandle[SAVED_TITLE_KEY] = null },
                         )
                     }
                 }
@@ -251,7 +253,7 @@ private fun HomeTabs(
     onEditingEventChange: (Long?) -> Unit,
     onEditEvent: (Long) -> Unit,
     eventsRefreshKey: Int,
-    eventsMessage: String?,
+    eventsMessage: UiText?,
     onEventsMessageShown: () -> Unit,
 ) {
     val nav = rememberNavController()
@@ -262,9 +264,9 @@ private fun HomeTabs(
     LaunchedEffect(chapter?.id) { if (chapter != null) container.repository.chapter() }
 
     val tabs = listOf(
-        TopDest(Icons.AutoMirrored.Outlined.EventNote, Icons.AutoMirrored.Filled.EventNote, "Events", EventsRoute, EventsRoute::class.qualifiedName!!),
-        TopDest(Icons.Outlined.Groups, Icons.Filled.Groups, "Team", TeamRoute, TeamRoute::class.qualifiedName!!),
-        TopDest(Icons.Outlined.Insights, Icons.Filled.Insights, "Stats", StatsRoute, StatsRoute::class.qualifiedName!!),
+        TopDest(Icons.AutoMirrored.Outlined.EventNote, Icons.AutoMirrored.Filled.EventNote, R.string.tab_events, EventsRoute, EventsRoute::class.qualifiedName!!),
+        TopDest(Icons.Outlined.Groups, Icons.Filled.Groups, R.string.tab_team, TeamRoute, TeamRoute::class.qualifiedName!!),
+        TopDest(Icons.Outlined.Insights, Icons.Filled.Insights, R.string.tab_stats, StatsRoute, StatsRoute::class.qualifiedName!!),
     )
 
     val backStack by nav.currentBackStackEntryAsState()
@@ -292,7 +294,7 @@ private fun HomeTabs(
                         selected = selected,
                         onClick = { onTabClick(tab) },
                         icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                        label = { Text(tab.label) },
+                        label = { Text(stringResource(tab.label)) },
                     )
                 }
             }
@@ -304,7 +306,7 @@ private fun HomeTabs(
                 .then(if (rail) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)) else Modifier),
             topBar = {
                 MediumFlexibleTopAppBar(
-                    title = { Text(currentTab.label) },
+                    title = { Text(stringResource(currentTab.label)) },
                     subtitle = {
                         Text(chapter?.title ?: stringResource(R.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
@@ -318,7 +320,7 @@ private fun HomeTabs(
                     },
                     actions = {
                         IconButton(onClick = { scope.launch { container.repository.logout() } }) {
-                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = "Sign out")
+                            Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = stringResource(R.string.sign_out))
                         }
                     },
                     scrollBehavior = scrollBehavior,
@@ -333,7 +335,7 @@ private fun HomeTabs(
                                 selected = selected,
                                 onClick = { onTabClick(tab) },
                                 icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                                label = { Text(tab.label) },
+                                label = { Text(stringResource(tab.label)) },
                             )
                         }
                     }

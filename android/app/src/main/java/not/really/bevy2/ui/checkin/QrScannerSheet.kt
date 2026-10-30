@@ -1,5 +1,7 @@
 package not.really.bevy2.ui.checkin
 
+import androidx.compose.ui.res.stringResource
+import not.really.bevy2.R
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -64,25 +66,25 @@ fun QrScannerSheet(onDismiss: () -> Unit, onScanned: (String) -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("Scan attendee QR", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.scanner_title), style = MaterialTheme.typography.titleLarge)
             if (hasPermission) {
                 CameraPreview(
                     onScanned = onScanned,
                     modifier = Modifier.fillMaxWidth().aspectRatio(0.75f),
                 )
                 Text(
-                    "Point the camera at the attendee's QR code.",
+                    stringResource(R.string.scanner_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
             } else {
                 Text(
-                    "Camera access is required to scan attendee QR codes for check-in.",
+                    stringResource(R.string.scanner_permission),
                     textAlign = TextAlign.Center,
                 )
                 Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                    Text("Grant camera access")
+                    Text(stringResource(R.string.scanner_grant))
                 }
             }
         }

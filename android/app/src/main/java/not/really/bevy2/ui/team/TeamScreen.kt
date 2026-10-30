@@ -1,5 +1,9 @@
 package not.really.bevy2.ui.team
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import not.really.bevy2.R
+import not.really.bevy2.ui.common.asString
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,11 +70,12 @@ fun TeamScreen(container: AppContainer, wide: Boolean) {
     )
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val resources = LocalResources.current
     var showAdd by remember { mutableStateOf(false) }
     val formPane = wide && state.canAdd
 
     LaunchedEffect(state.message) {
-        state.message?.let { snackbar.showSnackbar(it); vm.consumeMessage() }
+        state.message?.let { snackbar.showSnackbar(it.asString(resources)); vm.consumeMessage() }
     }
     // Unfolded with the dialog open: the pane takes over (a picked member carries over).
     LaunchedEffect(formPane) { if (formPane) showAdd = false }
@@ -82,7 +87,7 @@ fun TeamScreen(container: AppContainer, wide: Boolean) {
                 MediumExtendedFloatingActionButton(
                     onClick = { vm.resetMemberSearch(); showAdd = true },
                     icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
-                    text = { Text("Add member") },
+                    text = { Text(stringResource(R.string.team_add_member)) },
                 )
             }
         },
@@ -91,7 +96,7 @@ fun TeamScreen(container: AppContainer, wide: Boolean) {
             when {
                 state.loading -> FullScreenLoading()
                 state.error != null -> FullScreenError(state.error!!, onRetry = vm::load)
-                state.members.isEmpty() -> EmptyState("No team members yet", icon = Icons.Outlined.GroupOff)
+                state.members.isEmpty() -> EmptyState(stringResource(R.string.team_empty), icon = Icons.Outlined.GroupOff)
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     // Room for the FAB, when there is one.
@@ -197,7 +202,7 @@ private fun TeamRow(
                     onClick = { if (canChange || canDelete) menuOpen = true },
                     label = { Text(member.role.name) },
                     trailingIcon = if (canChange || canDelete) {
-                        { Icon(Icons.Filled.MoreVert, contentDescription = "Manage", modifier = Modifier.size(16.dp)) }
+                        { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.team_manage), modifier = Modifier.size(16.dp)) }
                     } else null,
                     shape = MaterialTheme.shapes.small,
                     border = null,
@@ -215,19 +220,19 @@ private fun TeamRow(
                     if (canChange) {
                         // Quick action: promote/assign to Check-in Staff.
                         DropdownMenuItem(
-                            text = { Text("Make Check-in Staff") },
+                            text = { Text(stringResource(R.string.team_make_checkin_staff)) },
                             onClick = { menuOpen = false; onChangeRole(Roles.CHECK_IN_STAFF) },
                         )
                         roleNames.forEach { (id, name) ->
                             DropdownMenuItem(
-                                text = { Text("Set role: $name") },
+                                text = { Text(stringResource(R.string.team_set_role, name)) },
                                 onClick = { menuOpen = false; onChangeRole(id) },
                             )
                         }
                     }
                     if (canDelete) {
                         DropdownMenuItem(
-                            text = { Text("Remove from team", color = MaterialTheme.colorScheme.error) },
+                            text = { Text(stringResource(R.string.team_remove), color = MaterialTheme.colorScheme.error) },
                             onClick = { menuOpen = false; onRemove() },
                         )
                     }

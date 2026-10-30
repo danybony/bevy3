@@ -1,5 +1,11 @@
 package not.really.bevy2.ui.events
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import not.really.bevy2.R
+import not.really.bevy2.ui.common.UiText
+import not.really.bevy2.ui.common.asString
+import not.really.bevy2.ui.common.eventStatusLabel
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -91,7 +97,7 @@ import not.really.bevy2.ui.common.ProgressWave
 import not.really.bevy2.ui.common.UiState
 import not.really.bevy2.ui.common.animateCountFromZero
 import not.really.bevy2.ui.common.animateFillFromZero
-import not.really.bevy2.ui.common.toUserMessage
+import not.really.bevy2.ui.common.toUiText
 import not.really.bevy2.ui.theme.ExpressiveShapes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -120,7 +126,7 @@ class EventsViewModel(private val repo: BevyRepository) : ViewModel() {
         viewModelScope.launch {
             repo.events(checkinOnly = true)
                 .onSuccess { _state.value = UiState.Success(it) }
-                .onFailure { if (!isRefresh) _state.value = UiState.Error(it.toUserMessage()) }
+                .onFailure { if (!isRefresh) _state.value = UiState.Error(it.toUiText()) }
             _refreshing.value = false
         }
     }
@@ -150,7 +156,7 @@ fun EventsScreen(
     onEditingEventChange: (Long?) -> Unit,
     onEditEvent: (Long) -> Unit,
     refreshKey: Int,
-    message: String?,
+    message: UiText?,
     onMessageShown: () -> Unit,
 ) {
     val vm: EventsViewModel = viewModel(
@@ -162,6 +168,7 @@ fun EventsScreen(
     val events = (state as? UiState.Success)?.data
     val selected = events?.firstOrNull { it.id == selectedEventId }
     val snackbar = remember { SnackbarHostState() }
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     // Folded (or resized down) with an event in the detail pane: carry on in the full-screen
@@ -186,7 +193,7 @@ fun EventsScreen(
     LaunchedEffect(message) {
         message?.let {
             onMessageShown()
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(it.asString(resources))
         }
     }
 
@@ -215,7 +222,7 @@ fun EventsScreen(
                 MediumExtendedFloatingActionButton(
                     onClick = { if (wide) { onEditingEventChange(null); onCreatingEventChange(true) } else onCreateEvent() },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("New event") },
+                    text = { Text(stringResource(R.string.events_new)) },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                 )
             }
@@ -241,7 +248,7 @@ fun EventsScreen(
                                     onClose = { onCreatingEventChange(false) },
                                     onSaved = { title ->
                                         onCreatingEventChange(false)
-                                        scope.launch { snackbar.showSnackbar(draftSavedMessage(title)) }
+                                        scope.launch { snackbar.showSnackbar(draftSavedMessage(title).asString(resources)) }
                                     },
                                     modifier = paneModifier,
                                 )
@@ -254,13 +261,13 @@ fun EventsScreen(
                                         onEditingEventChange(null)
                                         // New title / date on the card and the attendee header.
                                         vm.load(isRefresh = true)
-                                        scope.launch { snackbar.showSnackbar(changesSavedMessage(title)) }
+                                        scope.launch { snackbar.showSnackbar(changesSavedMessage(title).asString(resources)) }
                                     },
                                     modifier = paneModifier,
                                 )
                                 selected == null -> EmptyState(
-                                    title = "Select an event",
-                                    message = "Its attendees will show up here.",
+                                    title = stringResource(R.string.events_select_title),
+                                    message = stringResource(R.string.events_select_message),
                                     icon = Icons.Outlined.TouchApp,
                                 )
                                 // Fresh screen state (header, sheets) per event.
@@ -307,8 +314,8 @@ private fun EventList(
             if (events.isEmpty()) {
                 item(key = "empty") {
                     EmptyState(
-                        title = "Nothing to check in",
-                        message = "Events open for check-in will show up here.",
+                        title = stringResource(R.string.events_empty_title),
+                        message = stringResource(R.string.events_empty_message),
                         icon = Icons.Outlined.EventBusy,
                         modifier = Modifier.height(360.dp),
                     )
@@ -382,7 +389,7 @@ private fun EventCard(event: Event, selected: Boolean, onClick: () -> Unit) {
                     if (event.isVirtual) {
                         Icon(
                             Icons.Outlined.Videocam,
-                            contentDescription = "Virtual",
+                            contentDescription = stringResource(R.string.events_virtual),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
@@ -416,7 +423,7 @@ private fun EventCard(event: Event, selected: Boolean, onClick: () -> Unit) {
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            " / $registered checked in",
+                            stringResource(R.string.checked_in_of, registered),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(bottom = 2.dp),
@@ -437,7 +444,7 @@ private fun EventCard(event: Event, selected: Boolean, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = ButtonDefaults.MediumContainerHeight),
                 contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
             ) {
-                Text("Check in attendees", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+                Text(stringResource(R.string.events_check_in_attendees), style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
                 Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(ButtonDefaults.MediumContainerHeight)))
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowForward,
@@ -467,7 +474,7 @@ private fun StatusPill(status: String, modifier: Modifier = Modifier) {
                 Box(Modifier.size(8.dp).alpha(pulse).clip(CircleShape).background(content))
                 Spacer(Modifier.width(6.dp))
             }
-            Text(status.uppercase(), style = MaterialTheme.typography.labelMedium)
+            Text(eventStatusLabel(status).uppercase(), style = MaterialTheme.typography.labelMedium)
         }
     }
 }

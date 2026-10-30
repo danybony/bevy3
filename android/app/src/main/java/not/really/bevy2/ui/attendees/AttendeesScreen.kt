@@ -1,5 +1,10 @@
 package not.really.bevy2.ui.attendees
 
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import not.really.bevy2.R
+import not.really.bevy2.ui.common.UiText
+import not.really.bevy2.ui.common.asString
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -128,7 +133,7 @@ fun AttendeesScreen(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onEdit: (() -> Unit)? = null,
-    message: String? = null,
+    message: UiText? = null,
     onMessageShown: () -> Unit = {},
 ) {
     val vm: AttendeesViewModel = viewModel(
@@ -137,6 +142,7 @@ fun AttendeesScreen(
     )
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val resources = LocalResources.current
     var scanning by remember { mutableStateOf(false) }
     var addingAttendee by rememberSaveable { mutableStateOf(false) }
 
@@ -146,13 +152,13 @@ fun AttendeesScreen(
     LaunchedEffect(message) {
         message?.let {
             onMessageShown()
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(it.asString(resources))
         }
     }
 
     LaunchedEffect(state.lastMessage) {
         state.lastMessage?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(it.asString(resources))
             vm.consumeMessage()
         }
     }
@@ -178,15 +184,15 @@ fun AttendeesScreen(
         AlertDialog(
             onDismissRequest = vm::dismissUndo,
             icon = { Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null) },
-            title = { Text("Cancel check-in?") },
-            text = { Text("${attendee.displayName} will be marked as not checked in.") },
+            title = { Text(stringResource(R.string.attendees_cancel_checkin_title)) },
+            text = { Text(stringResource(R.string.attendees_cancel_checkin_text, attendee.displayName)) },
             confirmButton = {
                 TextButton(
                     onClick = vm::confirmUndo,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("Cancel check-in") }
+                ) { Text(stringResource(R.string.attendees_cancel_checkin_confirm)) }
             },
-            dismissButton = { TextButton(onClick = vm::dismissUndo) { Text("Keep") } },
+            dismissButton = { TextButton(onClick = vm::dismissUndo) { Text(stringResource(R.string.attendees_keep)) } },
         )
     }
 
@@ -241,13 +247,13 @@ private fun AttendeesLayout(
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ) {
-                        Icon(Icons.Filled.PersonAdd, contentDescription = "Add attendee")
+                        Icon(Icons.Filled.PersonAdd, contentDescription = stringResource(R.string.attendees_add))
                     }
                 }
                 MediumExtendedFloatingActionButton(
                     onClick = onScan,
                     icon = { Icon(Icons.Filled.QrCodeScanner, contentDescription = null) },
-                    text = { Text("Scan ticket") },
+                    text = { Text(stringResource(R.string.attendees_scan_ticket)) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -325,7 +331,7 @@ private fun AttendeesLayout(
                                         TextField(
                                             value = state.query,
                                             onValueChange = onQueryChange,
-                                            placeholder = { Text("Search attendees") },
+                                            placeholder = { Text(stringResource(R.string.attendees_search)) },
                                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                                             singleLine = true,
                                             shape = CircleShape,
@@ -342,8 +348,8 @@ private fun AttendeesLayout(
                                 if (visible.isEmpty()) {
                                     item(key = "empty") {
                                         EmptyState(
-                                            title = if (state.query.isBlank()) "No attendees yet" else "No matches",
-                                            message = if (state.query.isBlank()) null else "Nobody matches “${state.query}”.",
+                                            title = stringResource(if (state.query.isBlank()) R.string.attendees_empty else R.string.attendees_no_matches),
+                                            message = if (state.query.isBlank()) null else stringResource(R.string.attendees_nobody_matches, state.query),
                                             icon = Icons.Outlined.PersonSearch,
                                             modifier = Modifier.height(320.dp),
                                         )
@@ -480,7 +486,7 @@ private fun EventHero(
                 onClick = onBack,
                 modifier = Modifier.statusBarsPadding().padding(8.dp),
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.action_back))
             }
         }
         // Fades out as the header collapses: the check-in count takes that corner.
@@ -493,7 +499,7 @@ private fun EventHero(
                     .padding(8.dp)
                     .graphicsLayer { alpha = 1f - collapse * 2 },
             ) {
-                Icon(Icons.Outlined.Edit, contentDescription = "Edit event")
+                Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.attendees_edit_event))
             }
         }
         Text(
@@ -552,7 +558,7 @@ private fun CheckInProgressCard(checkedIn: Int, total: Int, modifier: Modifier =
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("$shownCount", style = MaterialTheme.typography.displayMedium)
                 Text(
-                    " / $total checked in",
+                    stringResource(R.string.checked_in_of, total),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(bottom = 8.dp).weight(1f),
                 )
@@ -633,13 +639,13 @@ private fun CheckInStatus(submitting: Boolean, checkedIn: Boolean) {
             1 -> LoadingIndicator(Modifier.size(32.dp))
             2 -> Icon(
                 Icons.Filled.CheckCircle,
-                contentDescription = "Checked in",
+                contentDescription = stringResource(R.string.attendees_checked_in),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(28.dp),
             )
             else -> Icon(
                 Icons.Outlined.RadioButtonUnchecked,
-                contentDescription = "Not checked in",
+                contentDescription = stringResource(R.string.attendees_not_checked_in),
                 tint = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(28.dp),
             )

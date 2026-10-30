@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import not.really.bevy2.data.BevyRepository
 import not.really.bevy2.data.model.Discovery
-import not.really.bevy2.ui.common.toUserMessage
+import not.really.bevy2.R
+import not.really.bevy2.ui.common.UiText
+import not.really.bevy2.ui.common.toUiText
+import not.really.bevy2.ui.common.uiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +19,7 @@ data class LoginUiState(
     val discovery: Discovery? = null,
     val communityUrl: String = "",
     val busy: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
 )
 
 class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
@@ -33,7 +36,7 @@ class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
         viewModelScope.launch {
             repo.discover(domain)
                 .onSuccess { d -> _state.update { it.copy(busy = false, discovery = d, communityUrl = d.url) } }
-                .onFailure { e -> _state.update { it.copy(busy = false, error = "Community not found: ${e.toUserMessage()}") } }
+                .onFailure { e -> _state.update { it.copy(busy = false, error = uiText(R.string.login_community_not_found, e.toUiText())) } }
         }
     }
 
@@ -42,7 +45,7 @@ class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             repo.loginWithPassword(d, _state.value.communityUrl, username, password)
-                .onFailure { e -> _state.update { it.copy(busy = false, error = e.toUserMessage()) } }
+                .onFailure { e -> _state.update { it.copy(busy = false, error = e.toUiText()) } }
             // on success, authState flips and AppRoot swaps the screen out.
         }
     }
@@ -52,7 +55,7 @@ class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             repo.loginWithToken(d, _state.value.communityUrl, token)
-                .onFailure { e -> _state.update { it.copy(busy = false, error = e.toUserMessage()) } }
+                .onFailure { e -> _state.update { it.copy(busy = false, error = e.toUiText()) } }
         }
     }
 
