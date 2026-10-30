@@ -284,24 +284,21 @@ private fun HomeTabs(
     LaunchedEffect(chapter?.id) { if (chapter != null) container.repository.chapter() }
     val role by container.repository.chapterRole.collectAsStateWithLifecycle()
     // Until the role is known, only what every role can see.
-    val seesAllTabs = role?.seesAllTabs == true
+    val seesTeam = role?.seesTeam == true
+    val seesStats = role?.seesStats == true
 
     val eventsTab = TopDest(Icons.AutoMirrored.Outlined.EventNote, Icons.AutoMirrored.Filled.EventNote, R.string.tab_events, EventsRoute, EventsRoute::class.qualifiedName!!)
-    val tabs = if (seesAllTabs) {
-        listOf(
-            eventsTab,
-            TopDest(Icons.Outlined.Groups, Icons.Filled.Groups, R.string.tab_team, TeamRoute, TeamRoute::class.qualifiedName!!),
-            TopDest(Icons.Outlined.Insights, Icons.Filled.Insights, R.string.tab_stats, StatsRoute, StatsRoute::class.qualifiedName!!),
-        )
-    } else {
-        listOf(eventsTab)
+    val tabs = buildList {
+        add(eventsTab)
+        if (seesTeam) add(TopDest(Icons.Outlined.Groups, Icons.Filled.Groups, R.string.tab_team, TeamRoute, TeamRoute::class.qualifiedName!!))
+        if (seesStats) add(TopDest(Icons.Outlined.Insights, Icons.Filled.Insights, R.string.tab_stats, StatsRoute, StatsRoute::class.qualifiedName!!))
     }
 
     val backStack by nav.currentBackStackEntryAsState()
     val currentDest = backStack?.destination
     val currentTab = tabs.firstOrNull { tab -> currentDest?.hierarchy?.any { it.route == tab.routeName } == true } ?: tabs.first()
     // Left on a tab the role no longer includes (restored state, or the role just changed).
-    val onHiddenTab = currentDest != null && !seesAllTabs && !currentDest.hasRoute<EventsRoute>()
+    val onHiddenTab = currentDest != null && tabs.none { tab -> currentDest.hierarchy.any { it.route == tab.routeName } }
     LaunchedEffect(onHiddenTab) { if (onHiddenTab) nav.popBackStack<EventsRoute>(inclusive = false) }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -405,8 +402,8 @@ private fun HomeTabs(
                         onMessageShown = onEventsMessageShown,
                     )
                 }
-                composable<TeamRoute> { if (seesAllTabs) TeamScreen(container, wide = wide) }
-                composable<StatsRoute> { if (seesAllTabs) StatsScreen(container, expanded = rail) }
+                composable<TeamRoute> { if (seesTeam) TeamScreen(container, wide = wide) }
+                composable<StatsRoute> { if (seesStats) StatsScreen(container, expanded = rail) }
             }
         }
     }

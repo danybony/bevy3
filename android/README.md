@@ -25,7 +25,7 @@ of that, on the user's role on the chapter (`data/ChapterRole.kt`, read from
 | Role | Tabs | Events | Team | Check-in + add attendees |
 |------|------|--------|------|--------------------------|
 | Organizer | All | Create, edit | Add, change, remove | Yes |
-| Team Member | All | View | View | Yes |
+| Team Member | Events, Stats (Bevy refuses them the team list) | View | – | Yes |
 | Check-in Staff, or any other role | Events only, no navigation bar | View | – | Yes |
 
 ## Architecture

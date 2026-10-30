@@ -13,14 +13,17 @@ enum class ChapterRole {
     CheckInStaff,
     ;
 
-    /** Team and Stats tabs; otherwise only Events, with no navigation bar. */
-    val seesAllTabs: Boolean get() = this != CheckInStaff
+    /** Team tab. Bevy answers 403 on `chapter/<id>/team/` to anyone else. */
+    val seesTeam: Boolean get() = this == Organizer
+
+    /** Stats tab. With neither this nor Team there's only Events, and no navigation bar. */
+    val seesStats: Boolean get() = this != CheckInStaff
 
     /** Create and edit events. */
     val canManageEvents: Boolean get() = this == Organizer
 
     /** Add, change and remove team members. */
-    val canManageTeam: Boolean get() = this == Organizer
+    val canManageTeam: Boolean get() = seesTeam
 
     companion object {
         /**

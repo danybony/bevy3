@@ -40,10 +40,21 @@ class ChapterRoleTest {
     }
 
     @Test
-    fun `only organizers manage events and the team, and only check-in staff lose the other tabs`() {
-        assertTrue(ChapterRole.Organizer.canManageEvents && ChapterRole.Organizer.canManageTeam && ChapterRole.Organizer.seesAllTabs)
-        assertFalse(ChapterRole.TeamMember.canManageEvents || ChapterRole.TeamMember.canManageTeam)
-        assertTrue(ChapterRole.TeamMember.seesAllTabs)
-        assertFalse(ChapterRole.CheckInStaff.canManageEvents || ChapterRole.CheckInStaff.canManageTeam || ChapterRole.CheckInStaff.seesAllTabs)
+    fun `organizers can do everything`() {
+        val role = ChapterRole.Organizer
+        assertTrue(role.seesTeam && role.seesStats && role.canManageEvents && role.canManageTeam)
+    }
+
+    @Test
+    fun `team members only add the stats tab`() {
+        val role = ChapterRole.TeamMember
+        assertTrue(role.seesStats)
+        assertFalse(role.seesTeam || role.canManageEvents || role.canManageTeam)
+    }
+
+    @Test
+    fun `check-in staff only have events`() {
+        val role = ChapterRole.CheckInStaff
+        assertFalse(role.seesTeam || role.seesStats || role.canManageEvents || role.canManageTeam)
     }
 }
