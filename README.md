@@ -11,6 +11,15 @@ endpoints were mapped from the legacy app.
 > **Unofficial project.** Not affiliated with, endorsed by, or connected to Bevy Labs, Inc.
 > or Google. Provided as is, without warranty. See [Disclaimer](#disclaimer).
 
+## Install
+
+Download the APK from the [latest release](https://github.com/danybony/bevy3/releases/latest)
+and install it on an Android 7.0+ device (you may need to allow installs from your browser or
+file manager). Each release also lists a SHA-256 checksum.
+
+Earlier test builds were signed with a different key, so if you installed one of those,
+uninstall it once before installing a release.
+
 ## Features
 
 **Sign in**
