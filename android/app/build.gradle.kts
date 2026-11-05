@@ -25,8 +25,23 @@ android {
         manifestPlaceholders["authScheme"] = "bevygeneric"
     }
 
+    // Release signing comes from the environment (set by the release workflow).
+    // Without it, assembleRelease produces an unsigned APK.
+    val releaseKeystore = System.getenv("BEVY3_KEYSTORE_FILE")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("BEVY3_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("BEVY3_KEY_ALIAS")
+                keyPassword = System.getenv("BEVY3_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
