@@ -2,7 +2,7 @@
 # AGP 9 compiles Kotlin itself (built-in Kotlin), so there is no kotlin-android
 # plugin; the `kotlin` version pins KGP on the classpath plus the compose /
 # serialization compiler plugins.
-agp = "9.4.1"
+agp = "9.5.1"
 kotlin = "2.4.21"
 coreKtx = "1.19.1"
 lifecycle = "2.11.0"
