@@ -8,7 +8,8 @@ management and statistics the old app lacked.
 It talks to the same Bevy REST API as the official apps. That API is not public; the
 endpoints were mapped from the legacy app.
 
-> Unofficial project, not affiliated with or endorsed by Bevy.
+> **Unofficial project.** Not affiliated with, endorsed by, or connected to Bevy Labs, Inc.
+> or Google. Provided as is, without warranty. See [Disclaimer](#disclaimer).
 
 ## Features
 
@@ -58,3 +59,25 @@ cd android
 ```
 
 Architecture, toolchain details and known gaps: [`android/README.md`](android/README.md).
+
+## Disclaimer
+
+This is an independent, community-made project. It is **not affiliated with, endorsed by,
+sponsored by, or in any way officially connected to Bevy Labs, Inc.** ("Bevy"), Google, or
+Google Developer Groups. "Bevy", "Google Developer Groups", "GDG" and any related names and
+logos are trademarks of their respective owners and are used here only to describe what the
+app works with.
+
+The app uses Bevy's private, undocumented API, which may change or stop working at any time,
+and using it may be subject to Bevy's terms of service. You are responsible for how you use
+it and for the data you access with your own account.
+
+The software is provided **"as is", without warranty of any kind**, express or implied. The
+authors are not liable for any claim, damages or other liability arising from its use,
+including loss or corruption of data in your Bevy chapter.
+
+## License
+
+Copyright 2026 Daniele Bonaldo
+
+Licensed under the Apache License, Version 2.0. See [`LICENSE`](LICENSE).
