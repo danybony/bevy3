@@ -4,3 +4,6 @@
 # Reverse-engineering workspace (proprietary third-party code and captured API
 # responses): kept local only.
 re/
+
+# Claude Code local config and skills
+.claude/
