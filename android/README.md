@@ -2,8 +2,7 @@
 
 A native **Kotlin + Jetpack Compose** rebuild of the Bevy organizer app, using
 **Material 3 Expressive**. It talks to the same Bevy REST backend as the legacy
-app (see [`../REVERSE_ENGINEERING.md`](../REVERSE_ENGINEERING.md) for the full
-endpoint map) and adds the features the old app lacked.
+app and adds the features the old app lacked.
 
 ## Features
 

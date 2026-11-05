@@ -5,8 +5,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * DTOs for the Bevy REST API, derived from reverse-engineering the legacy
- * organizer app plus the authenticated dashboard traffic. See
- * REVERSE_ENGINEERING.md for the endpoint map.
+ * organizer app plus the authenticated dashboard traffic.
  */
 
 // ---- Discovery: GET https://api.bevylabs.com/client/discovery?domain= ----

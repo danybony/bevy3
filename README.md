@@ -6,8 +6,7 @@ organizer app in Kotlin and Jetpack Compose with **Material 3 Expressive**, and 
 management and statistics the old app lacked.
 
 It talks to the same Bevy REST API as the official apps. That API is not public; the
-endpoints were mapped from the legacy app and are documented in
-[`REVERSE_ENGINEERING.md`](REVERSE_ENGINEERING.md).
+endpoints were mapped from the legacy app.
 
 > Unofficial project, not affiliated with or endorsed by Bevy.
 

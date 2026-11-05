@@ -15,7 +15,7 @@ android {
         versionCode = 1
         versionName = "0.1.0"
 
-        // Global discovery service (tenant-independent). See REVERSE_ENGINEERING.md.
+        // Global discovery service (tenant-independent).
         buildConfigField("String", "DISCOVERY_BASE_URL", "\"https://api.bevylabs.com/\"")
         // SSO deep-link scheme. The Bevy backend only emits the token to
         // *whitelisted* schemes via /mobile-app-redirect/<scheme>/ — `bevygeneric`
