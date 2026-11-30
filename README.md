@@ -11,6 +11,12 @@ endpoints were mapped from the legacy app.
 > **Unofficial project.** Not affiliated with, endorsed by, or connected to Bevy Labs, Inc.
 > or Google. Provided as is, without warranty. See [Disclaimer](#disclaimer).
 
+<p align="center">
+  <img src="docs/screenshots.png" alt="Screenshots: sign in, events, check-in, adding a walk-in attendee, editing an event, team, stats and past events attendance" width="900">
+</p>
+
+<p align="center"><sub>Screenshots use made-up data.</sub></p>
+
 ## Install
 
 Download the APK from the [latest release](https://github.com/danybony/bevy3/releases/latest)
