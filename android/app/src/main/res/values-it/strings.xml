@@ -204,6 +204,7 @@
     <!-- Errori dalle chiamate a Bevy -->
     <string name="error_no_token">Accesso non riuscito: Bevy non ha restituito un token</string>
     <string name="error_not_on_team">Questo account non fa parte del team di nessun chapter</string>
+    <string name="error_not_on_chapter_team">Questo account non fa parte del team del chapter “%1$s”. Chiedi agli organizer di aggiungerti con questo account, oppure inserisci solo il dominio della community.</string>
     <string name="error_member_search">Ricerca dei membri non disponibile al momento (%1$s)</string>
     <string name="error_save_attendee">Impossibile salvare il partecipante (%1$s)</string>
     <string name="error_checkin">Check-in non riuscito (%1$s)</string>

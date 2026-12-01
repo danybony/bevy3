@@ -209,6 +209,7 @@
     <!-- Errors from Bevy calls (%1$s: HTTP status and server detail) -->
     <string name="error_no_token">Sign-in failed: Bevy didn\'t return a token</string>
     <string name="error_not_on_team">This account isn\'t on any chapter team</string>
+    <string name="error_not_on_chapter_team">This account isn\'t on the team of the chapter “%1$s”. Ask its organizers to add you with this account, or enter just the community domain.</string>
     <string name="error_member_search">Member search isn\'t available right now (%1$s)</string>
     <string name="error_save_attendee">Couldn\'t save the attendee (%1$s)</string>
     <string name="error_checkin">Check-in failed (%1$s)</string>

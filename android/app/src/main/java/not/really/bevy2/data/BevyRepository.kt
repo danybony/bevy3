@@ -140,8 +140,11 @@ class BevyRepository(private val store: SessionStore) {
         val tempToken = token
         val tempApi = ApiFactory.bevyApi(discovery.apiRoot) { tempToken }
         val me = tempApi.me()
-        val membership = chooseChapter(me.chapterTeams, typedUrl)
-            ?: throw UserFacingException(R.string.error_not_on_team)
+        val membership = when (val choice = chooseChapter(me.chapterTeams, typedUrl)) {
+            is ChapterChoice.Open -> choice.membership
+            is ChapterChoice.NotOnTeam -> throw UserFacingException(R.string.error_not_on_chapter_team, choice.slug)
+            ChapterChoice.NoTeam -> throw UserFacingException(R.string.error_not_on_team)
+        }
         val session = Session(
             token = token,
             apiRoot = discovery.apiRoot,

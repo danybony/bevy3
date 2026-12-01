@@ -20,28 +20,35 @@ class ChapterChoiceTest {
     private val cloudMilano = membership(2, "gdg-cloud-milano")
     private val both = listOf(milano, cloudMilano)
 
+    private fun open(m: ChapterTeamMembership) = ChapterChoice.Open(m)
+
     @Test
     fun `the chapter in the typed URL wins`() {
-        assertEquals(cloudMilano, chooseChapter(both, "https://gdg.community.dev/gdg-cloud-milano/"))
-        assertEquals(cloudMilano, chooseChapter(both, "gdg.community.dev/gdg-cloud-milano"))
-        assertEquals(cloudMilano, chooseChapter(both, " gdg.community.dev/GDG-Cloud-Milano/events/?x=1 "))
-        assertEquals(milano, chooseChapter(both, "https://gdg.community.dev/gdg-milano"))
+        assertEquals(open(cloudMilano), chooseChapter(both, "https://gdg.community.dev/gdg-cloud-milano/"))
+        assertEquals(open(cloudMilano), chooseChapter(both, "gdg.community.dev/gdg-cloud-milano"))
+        assertEquals(open(cloudMilano), chooseChapter(both, " gdg.community.dev/GDG-Cloud-Milano/events/?x=1 "))
+        assertEquals(open(milano), chooseChapter(both, "https://gdg.community.dev/gdg-milano"))
     }
 
     @Test
-    fun `without a known chapter in the URL it's the first active team`() {
-        assertEquals(milano, chooseChapter(both, "gdg.community.dev"))
-        assertEquals(milano, chooseChapter(both, "https://gdg.community.dev/"))
-        assertEquals(milano, chooseChapter(both, "gdg.community.dev/gdg-torino"))
+    fun `without a chapter in the URL it's the first active team`() {
+        assertEquals(open(milano), chooseChapter(both, "gdg.community.dev"))
+        assertEquals(open(milano), chooseChapter(both, "https://gdg.community.dev/"))
+    }
+
+    @Test
+    fun `a chapter the user isn't on the team of is reported, not swapped for another`() {
+        assertEquals(ChapterChoice.NotOnTeam("gdg-torino"), chooseChapter(both, "gdg.community.dev/gdg-torino"))
+        assertEquals(ChapterChoice.NotOnTeam("gdg-cloud-milano"), chooseChapter(listOf(milano), "gdg.community.dev/gdg-cloud-milano/"))
     }
 
     @Test
     fun `teams the user left are skipped`() {
         val left = membership(1, "gdg-milano", departed = "2025-06-01")
-        assertEquals(cloudMilano, chooseChapter(listOf(left, cloudMilano), "gdg.community.dev/gdg-milano"))
-        assertEquals(cloudMilano, chooseChapter(listOf(left, cloudMilano), "gdg.community.dev"))
-        assertNull(chooseChapter(listOf(left), "gdg.community.dev"))
-        assertNull(chooseChapter(emptyList(), "gdg.community.dev/gdg-milano"))
+        assertEquals(ChapterChoice.NotOnTeam("gdg-milano"), chooseChapter(listOf(left, cloudMilano), "gdg.community.dev/gdg-milano"))
+        assertEquals(open(cloudMilano), chooseChapter(listOf(left, cloudMilano), "gdg.community.dev"))
+        assertEquals(ChapterChoice.NoTeam, chooseChapter(listOf(left), "gdg.community.dev"))
+        assertEquals(ChapterChoice.NoTeam, chooseChapter(emptyList(), "gdg.community.dev/gdg-milano"))
     }
 
     @Test
