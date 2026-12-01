@@ -45,8 +45,8 @@ class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             repo.loginWithPassword(d, _state.value.communityUrl, username, password)
+                .onSuccess { loggedIn() }
                 .onFailure { e -> _state.update { it.copy(busy = false, error = e.toUiText()) } }
-            // on success, authState flips and AppRoot swaps the screen out.
         }
     }
 
@@ -55,9 +55,17 @@ class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             repo.loginWithToken(d, _state.value.communityUrl, token)
+                .onSuccess { loggedIn() }
                 .onFailure { e -> _state.update { it.copy(busy = false, error = e.toUiText()) } }
         }
     }
+
+    /**
+     * authState has flipped, so AppRoot already shows the main screen. This view model is
+     * scoped to the activity and outlives that swap: clear [LoginUiState.busy] so the login
+     * screen is usable again after a sign-out. The community stays picked for a quick re-login.
+     */
+    private fun loggedIn() = _state.update { it.copy(busy = false) }
 
     fun reset() = _state.update { LoginUiState() }
 }
