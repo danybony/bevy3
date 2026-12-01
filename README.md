@@ -30,6 +30,8 @@ uninstall it once before installing a release.
 
 **Sign in**
 - Enter your community's domain; the app discovers its API and sign-in options.
+  Add the chapter path (`gdg.community.dev/gdg-milano`) to open that chapter.
+- On more than one chapter team, tap the chapter name or logo to switch chapter.
 - Google SSO (via a Custom Tab) or username and password.
 
 **Events**

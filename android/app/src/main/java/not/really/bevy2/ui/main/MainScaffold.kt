@@ -11,6 +11,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -280,6 +287,16 @@ private fun HomeTabs(
     val scope = rememberCoroutineScope()
     val chapter by container.repository.activeChapter.collectAsStateWithLifecycle()
     val chapterInfo by container.repository.chapterInfo.collectAsStateWithLifecycle()
+    val memberships by container.repository.memberships.collectAsStateWithLifecycle()
+    // On more than one chapter team: the logo and chapter name open the chapter switcher.
+    val canSwitchChapter = memberships.size > 1
+    var showChapters by rememberSaveable { mutableStateOf(false) }
+    val switchChapterLabel = stringResource(R.string.chapter_switch)
+    val openChapters = Modifier.clickable(
+        enabled = canSwitchChapter,
+        onClickLabel = switchChapterLabel,
+        role = Role.Button,
+    ) { showChapters = true }
     // Chapter details (logo) for the top bar; failures just keep the initials.
     LaunchedEffect(chapter?.id) { if (chapter != null) container.repository.chapter() }
     val role by container.repository.chapterRole.collectAsStateWithLifecycle()
@@ -314,6 +331,15 @@ private fun HomeTabs(
         }
     }
 
+    if (showChapters) {
+        ChapterSwitcherSheet(
+            memberships = memberships,
+            activeChapterId = chapter?.id,
+            onSelect = { m -> scope.launch { container.repository.selectChapter(m.chapter.id, m.chapter.title) } },
+            onDismiss = { showChapters = false },
+        )
+    }
+
     Row {
         if (rail && showTabs) {
             WideNavigationRail {
@@ -338,14 +364,29 @@ private fun HomeTabs(
                 MediumFlexibleTopAppBar(
                     title = { Text(stringResource(currentTab.label)) },
                     subtitle = {
-                        Text(chapter?.title ?: stringResource(R.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clip(MaterialTheme.shapes.small).then(openChapters),
+                        ) {
+                            Text(
+                                chapter?.title ?: stringResource(R.string.app_name),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (canSwitchChapter) Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                        }
                     },
                     navigationIcon = {
                         ChapterLogo(
                             name = chapterInfo?.title ?: chapter?.title.orEmpty(),
                             logoUrl = chapterInfo?.logo?.best,
                             size = 40.dp,
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                            modifier = Modifier
+                                .padding(horizontal = 4.dp)
+                                .clip(CircleShape)
+                                .then(openChapters)
+                                .padding(4.dp),
                         )
                     },
                     actions = {

@@ -44,7 +44,7 @@ class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
         val d = _state.value.discovery ?: return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            repo.loginWithPassword(d, _state.value.communityUrl, username, password)
+            repo.loginWithPassword(d, _state.value.communityUrl, _state.value.domain, username, password)
                 .onSuccess { loggedIn() }
                 .onFailure { e -> _state.update { it.copy(busy = false, error = e.toUiText()) } }
         }
@@ -54,7 +54,7 @@ class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
         val d = _state.value.discovery ?: return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
-            repo.loginWithToken(d, _state.value.communityUrl, token)
+            repo.loginWithToken(d, _state.value.communityUrl, _state.value.domain, token)
                 .onSuccess { loggedIn() }
                 .onFailure { e -> _state.update { it.copy(busy = false, error = e.toUiText()) } }
         }

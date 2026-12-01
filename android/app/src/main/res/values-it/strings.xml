@@ -8,6 +8,8 @@
     <string name="error_network">Impossibile raggiungere Bevy. Controlla la connessione e riprova.</string>
     <string name="error_load_title">Impossibile caricare i contenuti</string>
     <string name="chapter_logo_description">Logo di %1$s</string>
+    <string name="chapter_switch">Cambia chapter</string>
+    <string name="chapter_switcher_title">I tuoi chapter</string>
     <string name="checked_in_of">" / %1$d presenti"</string>
 
     <!-- Stati degli eventi -->
@@ -26,8 +28,8 @@
 
     <!-- Accesso -->
     <string name="login_tagline">Check-in, gestione del team e com\'è andato ogni evento.</string>
-    <string name="login_domain">Dominio della community</string>
-    <string name="login_domain_hint">es. gdg.community.dev</string>
+    <string name="login_domain">Indirizzo della community o del chapter</string>
+    <string name="login_domain_hint">es. gdg.community.dev/gdg-milano</string>
     <string name="login_continue">Continua</string>
     <string name="login_continue_with">Continua con %1$s</string>
     <string name="login_other_community">Usa un\'altra community</string>

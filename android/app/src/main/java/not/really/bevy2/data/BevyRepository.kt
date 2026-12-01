@@ -7,6 +7,7 @@ import not.really.bevy2.data.model.AlgoliaQuery
 import not.really.bevy2.data.model.Attendee
 import not.really.bevy2.data.model.AuthTokenRequest
 import not.really.bevy2.data.model.Chapter
+import not.really.bevy2.data.model.ChapterTeamMembership
 import not.really.bevy2.data.model.CheckinEntry
 import not.really.bevy2.data.model.CheckinRequest
 import not.really.bevy2.data.model.CreateEventRequest
@@ -64,6 +65,10 @@ class BevyRepository(private val store: SessionStore) {
 
     data class ChapterContext(val id: Long, val title: String)
 
+    private val _memberships = MutableStateFlow<List<ChapterTeamMembership>>(emptyList())
+    /** The user's active chapter teams, from `user/me/`; empty until known. Feeds the chapter switcher. */
+    val memberships = _memberships.asStateFlow()
+
     /** Member-search settings; fetched lazily, reset when the session or chapter changes. */
     private data class MemberSearchConfig(val appId: String, val key: String, val index: String)
     @Volatile private var memberSearch: MemberSearchConfig? = null
@@ -82,6 +87,7 @@ class BevyRepository(private val store: SessionStore) {
             ?.takeIf { it.chapterId > 0 }
             ?.let { ChapterContext(it.chapterId, it.chapterTitle) }
         _chapterRole.value = session?.role
+        _memberships.value = emptyList()
         _authState.value = session
     }
 
@@ -97,38 +103,44 @@ class BevyRepository(private val store: SessionStore) {
         discoveryApi.discover(normalizeDomain(domain))
     }
 
-    /** Password login against {api_root}auth_token/. */
+    /**
+     * Password login against {api_root}auth_token/. [typedUrl] is what the user entered on the
+     * login screen; its path picks the chapter (see [chooseChapter]).
+     */
     suspend fun loginWithPassword(
         discovery: Discovery,
         communityUrl: String,
+        typedUrl: String,
         username: String,
         password: String,
     ): Result<Session> = runCatching {
         val tenantApi = ApiFactory.bevyApi(discovery.apiRoot) { null }
         val token = tenantApi.authToken(AuthTokenRequest(username, password)).token
             ?: throw UserFacingException(R.string.error_no_token)
-        completeLogin(discovery, communityUrl, token)
+        completeLogin(discovery, communityUrl, typedUrl, token)
     }
 
     /** SSO / dev path: a token obtained out-of-band (deep link or paste). */
     suspend fun loginWithToken(
         discovery: Discovery,
         communityUrl: String,
+        typedUrl: String,
         token: String,
     ): Result<Session> = runCatching {
-        completeLogin(discovery, communityUrl, token)
+        completeLogin(discovery, communityUrl, typedUrl, token)
     }
 
     private suspend fun completeLogin(
         discovery: Discovery,
         communityUrl: String,
+        typedUrl: String,
         token: String,
     ): Session {
         // Build a temporary api with the fresh token to resolve the user's chapter.
         val tempToken = token
         val tempApi = ApiFactory.bevyApi(discovery.apiRoot) { tempToken }
         val me = tempApi.me()
-        val membership = me.chapterTeams.firstOrNull()
+        val membership = chooseChapter(me.chapterTeams, typedUrl)
             ?: throw UserFacingException(R.string.error_not_on_team)
         val session = Session(
             token = token,
@@ -140,16 +152,25 @@ class BevyRepository(private val store: SessionStore) {
         )
         store.save(session)
         bind(session)
+        _memberships.value = me.chapterTeams.active()
         return session
     }
 
+    /**
+     * Switches to another of the user's chapters. The role comes from the known memberships, so
+     * the right tabs show straight away; [refreshChapterRole] confirms it.
+     */
     suspend fun selectChapter(id: Long, title: String) {
+        if (id == current?.chapterId) return
+        val known = _memberships.value
+        val role = if (known.any { it.chapter.id == id }) ChapterRole.forChapter(known, id) else null
         store.updateChapter(id, title)
-        _activeChapter.value = ChapterContext(id, title)
-        current = current?.copy(chapterId = id, chapterTitle = title, role = null)
-        _chapterRole.value = null
+        role?.let { store.updateRole(it) }
+        current = current?.copy(chapterId = id, chapterTitle = title, role = role)
+        _chapterRole.value = role
         memberSearch = null
         _chapterInfo.value = null
+        _activeChapter.value = ChapterContext(id, title)
     }
 
     suspend fun logout() {
@@ -168,8 +189,11 @@ class BevyRepository(private val store: SessionStore) {
     suspend fun refreshChapterRole() {
         val session = current ?: return
         val me = me().getOrNull() ?: return
-        // Signed out or switched chapter while the request was running.
-        if (current?.token != session.token || current?.chapterId != session.chapterId) return
+        // Signed out while the request was running.
+        if (current?.token != session.token) return
+        _memberships.value = me.chapterTeams.active()
+        // Switched chapter while the request was running.
+        if (current?.chapterId != session.chapterId) return
         val role = ChapterRole.forChapter(me.chapterTeams, session.chapterId)
         current = current?.copy(role = role)
         _chapterRole.value = role

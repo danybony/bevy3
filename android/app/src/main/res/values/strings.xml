@@ -10,6 +10,8 @@
     <string name="error_network">Can\'t reach Bevy. Check your connection and try again.</string>
     <string name="error_load_title">Couldn\'t load this</string>
     <string name="chapter_logo_description">%1$s logo</string>
+    <string name="chapter_switch">Switch chapter</string>
+    <string name="chapter_switcher_title">Your chapters</string>
     <!-- Leading space kept: follows the checked-in count, e.g. "72 / 180 checked in". The number is the
          total registered while the words describe the checked-in count, so it isn't a plural. -->
     <string name="checked_in_of" tools:ignore="PluralsCandidate">" / %1$d checked in"</string>
@@ -30,8 +32,8 @@
 
     <!-- Login -->
     <string name="login_tagline">Check in, manage your team, see how events land.</string>
-    <string name="login_domain">Community domain</string>
-    <string name="login_domain_hint">e.g. gdg.community.dev</string>
+    <string name="login_domain">Community or chapter address</string>
+    <string name="login_domain_hint">e.g. gdg.community.dev/gdg-milano</string>
     <string name="login_continue">Continue</string>
     <string name="login_continue_with">Continue with %1$s</string>
     <string name="login_other_community">Use a different community</string>
