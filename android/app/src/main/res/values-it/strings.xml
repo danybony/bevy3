@@ -28,11 +28,12 @@
 
     <!-- Accesso -->
     <string name="login_tagline">Check-in, gestione del team e com\'è andato ogni evento.</string>
-    <string name="login_domain">Indirizzo della community o del chapter</string>
-    <string name="login_domain_hint">es. gdg.community.dev/gdg-milano</string>
+    <string name="login_domain">Indirizzo della community</string>
+    <string name="login_domain_hint">es. community.example.com</string>
     <string name="login_continue">Continua</string>
     <string name="login_continue_with">Continua con %1$s</string>
     <string name="login_other_community">Usa un\'altra community</string>
+    <string name="login_retry">Riprova</string>
     <string name="login_password_title">Oppure accedi con una password</string>
     <string name="login_username">Email / nome utente</string>
     <string name="login_password">Password</string>

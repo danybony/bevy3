@@ -38,6 +38,14 @@ class SessionStore(private val context: Context) {
         val CHAPTER_ID = longPreferencesKey("chapter_id")
         val CHAPTER_TITLE = stringPreferencesKey("chapter_title")
         val ROLE = stringPreferencesKey("chapter_role")
+        /** Domain of the last community used; kept across sign-outs. */
+        val LAST_COMMUNITY = stringPreferencesKey("last_community")
+    }
+
+    val lastCommunity: Flow<String?> = context.dataStore.data.map { it[Keys.LAST_COMMUNITY] }
+
+    suspend fun saveLastCommunity(domain: String) {
+        context.dataStore.edit { p -> p[Keys.LAST_COMMUNITY] = domain }
     }
 
     val session: Flow<Session?> = context.dataStore.data.map { p ->
@@ -76,7 +84,12 @@ class SessionStore(private val context: Context) {
         context.dataStore.edit { p -> p[Keys.ROLE] = role.name }
     }
 
+    /** Signs out: drops the session but remembers the community for the next sign-in. */
     suspend fun clear() {
-        context.dataStore.edit { it.clear() }
+        context.dataStore.edit { p ->
+            val last = p[Keys.LAST_COMMUNITY]
+            p.clear()
+            if (last != null) p[Keys.LAST_COMMUNITY] = last
+        }
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -106,12 +107,26 @@ fun LoginScreen(container: AppContainer) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
-                Modifier.padding(20.dp),
+                Modifier.fillMaxWidth().padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val discovery = state.discovery
-                if (discovery == null) {
+                if (discovery == null && !state.editingDomain) {
+                    // Loading the remembered community, or it failed to load.
+                    if (state.busy) {
+                        LoadingIndicator()
+                    } else {
+                        Button(
+                            onClick = vm::discover,
+                            shapes = ButtonDefaults.shapesFor(ButtonDefaults.MediumContainerHeight),
+                            modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
+                        ) { Text(stringResource(R.string.login_retry), style = MaterialTheme.typography.titleMedium) }
+                        TextButton(onClick = vm::reset, shapes = ButtonDefaults.shapes()) {
+                            Text(stringResource(R.string.login_other_community))
+                        }
+                    }
+                } else if (discovery == null) {
                     OutlinedTextField(
                         value = state.domain,
                         onValueChange = vm::onDomainChange,
@@ -122,6 +137,7 @@ fun LoginScreen(container: AppContainer) {
                             keyboardType = KeyboardType.Uri,
                             imeAction = ImeAction.Go,
                         ),
+                        keyboardActions = KeyboardActions(onGo = { vm.discover() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Button(
@@ -132,7 +148,7 @@ fun LoginScreen(container: AppContainer) {
                     ) { Text(stringResource(R.string.login_continue), style = MaterialTheme.typography.titleMedium) }
                 } else {
                     Text(
-                        discovery.url.ifBlank { state.domain },
+                        discovery.url.ifBlank { state.domain }.removePrefix("https://").removeSuffix("/"),
                         style = MaterialTheme.typography.titleMedium,
                     )
 
@@ -154,7 +170,8 @@ fun LoginScreen(container: AppContainer) {
             }
         }
 
-        if (state.busy) {
+        // While the remembered community loads, the indicator is in the card.
+        if (state.busy && (state.discovery != null || state.editingDomain)) {
             Spacer(Modifier.height(8.dp))
             LoadingIndicator()
         }

@@ -15,28 +15,50 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class LoginUiState(
+    /** The community address: typed by the user, or the remembered / default one. */
     val domain: String = "",
     val discovery: Discovery? = null,
     val communityUrl: String = "",
     val busy: Boolean = false,
     val error: UiText? = null,
+    /** The user is typing another community's address (after "Use a different community"). */
+    val editingDomain: Boolean = false,
 )
 
+/**
+ * Opens straight on the sign-in options of the last community used (Google Developer Groups
+ * the first time), so most people never type an address. Another community is one tap away.
+ */
 class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
 
-    private val _state = MutableStateFlow(LoginUiState())
+    private val _state = MutableStateFlow(LoginUiState(busy = true))
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            _state.update { it.copy(domain = repo.lastCommunity()) }
+            discover()
+        }
+    }
 
     fun onDomainChange(value: String) = _state.update { it.copy(domain = value, error = null) }
 
+    /** Looks up [LoginUiState.domain]; also the retry after a failed lookup. */
     fun discover() {
         val domain = _state.value.domain.trim()
         if (domain.isBlank()) return
+        val typed = _state.value.editingDomain
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             repo.discover(domain)
-                .onSuccess { d -> _state.update { it.copy(busy = false, discovery = d, communityUrl = d.url) } }
-                .onFailure { e -> _state.update { it.copy(busy = false, error = uiText(R.string.login_community_not_found, e.toUiText())) } }
+                .onSuccess { d ->
+                    _state.update { it.copy(busy = false, discovery = d, communityUrl = d.url, editingDomain = false) }
+                }
+                .onFailure { e ->
+                    // A typed address may be wrong; the remembered one most likely failed to load.
+                    val error = if (typed) uiText(R.string.login_community_not_found, e.toUiText()) else e.toUiText()
+                    _state.update { it.copy(busy = false, error = error) }
+                }
         }
     }
 
@@ -67,5 +89,6 @@ class LoginViewModel(private val repo: BevyRepository) : ViewModel() {
      */
     private fun loggedIn() = _state.update { it.copy(busy = false) }
 
-    fun reset() = _state.update { LoginUiState() }
+    /** "Use a different community": back to the address field. */
+    fun reset() = _state.update { LoginUiState(editingDomain = true) }
 }

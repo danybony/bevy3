@@ -32,11 +32,12 @@
 
     <!-- Login -->
     <string name="login_tagline">Check in, manage your team, see how events land.</string>
-    <string name="login_domain">Community or chapter address</string>
-    <string name="login_domain_hint">e.g. gdg.community.dev/gdg-milano</string>
+    <string name="login_domain">Community address</string>
+    <string name="login_domain_hint">e.g. community.example.com</string>
     <string name="login_continue">Continue</string>
     <string name="login_continue_with">Continue with %1$s</string>
     <string name="login_other_community">Use a different community</string>
+    <string name="login_retry">Try again</string>
     <string name="login_password_title">Or sign in with a password</string>
     <string name="login_username">Email / username</string>
     <string name="login_password">Password</string>

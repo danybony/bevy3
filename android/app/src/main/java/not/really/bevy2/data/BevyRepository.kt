@@ -29,6 +29,7 @@ import not.really.bevy2.data.net.BevyApi
 import not.really.bevy2.data.net.DiscoveryApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
@@ -99,9 +100,15 @@ class BevyRepository(private val store: SessionStore) {
 
     // ---- Auth / discovery ----
 
+    /** Looks up a community and remembers it as the one to offer at the next sign-in. */
     suspend fun discover(domain: String): Result<Discovery> = runCatching {
-        discoveryApi.discover(normalizeDomain(domain))
+        val host = normalizeDomain(domain)
+        discoveryApi.discover(host).also { store.saveLastCommunity(host) }
     }
+
+    /** The community to offer on the login screen: the last one used, else [DEFAULT_COMMUNITY]. */
+    suspend fun lastCommunity(): String =
+        store.lastCommunity.first()?.takeIf { it.isNotBlank() } ?: DEFAULT_COMMUNITY
 
     /**
      * Password login against {api_root}auth_token/. [typedUrl] is what the user entered on the
@@ -399,6 +406,9 @@ class BevyRepository(private val store: SessionStore) {
             .removePrefix("http://")
             .substringBefore('/')
 }
+
+/** Google Developer Groups, the community the app is mostly used with. */
+const val DEFAULT_COMMUNITY = "gdg.community.dev"
 
 /** Role ids confirmed from chapter_role/. */
 object Roles {
