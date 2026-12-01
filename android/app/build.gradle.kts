@@ -12,8 +12,8 @@ android {
         applicationId = "not.really.bevy2"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.3.1"
 
         // Global discovery service (tenant-independent).
         buildConfigField("String", "DISCOVERY_BASE_URL", "\"https://api.bevylabs.com/\"")
