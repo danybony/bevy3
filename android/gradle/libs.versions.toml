@@ -4,15 +4,15 @@
 # serialization compiler plugins.
 agp = "9.4.1"
 kotlin = "2.4.21"
-coreKtx = "1.19.1"
+coreKtx = "1.20.0"
 lifecycle = "2.11.0"
 activityCompose = "1.13.0"
-composeBom = "2026.09.00"
+composeBom = "2026.12.00"
 # 1.5.0-beta01: newest release (no stable 1.5 yet) and the line where the M3
 # Expressive APIs are public: MaterialExpressiveTheme, MotionScheme.expressive(),
 # LoadingIndicator, MaterialShapes, ButtonGroup, flexible app bars …
 # Needs compileSdk 37 + AGP >= 9.1.
-material3 = "1.5.0-beta01"
+material3 = "1.6.0-alpha03"
 # material-icons-extended is no longer in the BOM; 1.7.8 is its final release.
 materialIcons = "1.7.8"
 # List-detail pane scaffold + window size classes for tablets / foldables.
